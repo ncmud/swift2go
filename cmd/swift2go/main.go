@@ -183,8 +183,13 @@ func run(cmd string, names []string, pkgDir, outDir, buildDir, modulesDir string
 		if err := swiftmod.AddGenerated(&t, buildDir, absPath(filepath.Join(outDir, "derived")), dest); err != nil {
 			return nil, err
 		}
-		if err := swiftmod.StaleModule(t, targets, emitted, searchDirs); err != nil {
-			return nil, err
+		// For another destination BuildDependencies has just built, or found up to date by file times,
+		// every dependency this run does not emit; swiftc leaves a module whose interface is unchanged
+		// untouched, so its file time says nothing there.
+		if dest.Host() {
+			if err := swiftmod.StaleModule(t, targets, emitted, searchDirs); err != nil {
+				return nil, err
+			}
 		}
 		if incremental {
 			c := cachedLoad{modules: modules, t: t, targets: targets, outDir: outDir, mods: mods, searchDirs: searchDirs, extra: extra, strict: strict}
