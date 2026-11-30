@@ -47,6 +47,10 @@ func (e *fileEmitter) sliceBase(n ast.Node) (string, bool) {
 			if lo, ok := e.rangeLower(a); ok {
 				return lo, true
 			}
+			if e.sliceHoistable(n.Child("base")) {
+				e.hoistSliceOperand(a)
+				return e.rangeLower(a)
+			}
 		case "PartialRangeUpTo", "PartialRangeThrough":
 			return e.sliceBase(n.Child("base"))
 		}
@@ -73,14 +77,24 @@ func (e *fileEmitter) sliceBase(n ast.Node) (string, bool) {
 		if !ok {
 			return "", false
 		}
-		count := "1"
+		var countArg ast.Node
 		label := ""
 		if len(args) == 1 && args[0].Child("expr").Kind() != "default_argument_expr" {
 			label = args[0].Str("label")
-			if !e.isPure(stripLoads(args[0].Child("expr"))) {
-				return "", false
+			countArg = args[0].Child("expr")
+		}
+		// count renders the argument for a start index, hoisting it when it cannot be evaluated twice.
+		count := func() (string, bool) {
+			if countArg == nil {
+				return "1", true
 			}
-			count = e.sliceExpr(args[0].Child("expr"))
+			if _, hoisted := e.exprSubst[nodeKey(countArg)]; !hoisted && !e.isPure(stripLoads(countArg)) {
+				if !e.sliceHoistable(recv) {
+					return "", false
+				}
+				e.hoistSliceOperand(countArg)
+			}
+			return e.sliceExpr(countArg), true
 		}
 		switch d.Str("base_name") {
 		case "prefix", "dropLast":
@@ -88,15 +102,15 @@ func (e *fileEmitter) sliceBase(n ast.Node) (string, bool) {
 				return lo, true
 			}
 		case "dropFirst":
-			if e.isPure(stripLoads(recv)) {
-				return fmt.Sprintf("(%s + min(%s, len(%s)))", lo, count, e.sliceExpr(recv)), true
+			if c, ok := count(); ok && e.isPure(stripLoads(recv)) {
+				return fmt.Sprintf("(%s + min(%s, len(%s)))", lo, c, e.sliceExpr(recv)), true
 			}
 		case "suffix":
 			if label == "from" {
-				return count, true
+				return count()
 			}
-			if label == "" && e.isPure(stripLoads(recv)) {
-				return fmt.Sprintf("(%s + max(len(%s)-%s, 0))", lo, e.sliceExpr(recv), count), true
+			if c, ok := count(); ok && label == "" && e.isPure(stripLoads(recv)) {
+				return fmt.Sprintf("(%s + max(len(%s)-%s, 0))", lo, e.sliceExpr(recv), c), true
 			}
 		}
 	}
@@ -105,6 +119,9 @@ func (e *fileEmitter) sliceBase(n ast.Node) (string, bool) {
 
 // rangeLower is the lower bound of a range expression whose operands can be evaluated twice.
 func (e *fileEmitter) rangeLower(r ast.Node) (string, bool) {
+	if _, ok := e.exprSubst[nodeKey(r)]; ok {
+		return "(" + e.sliceExpr(r) + ").Lo", true
+	}
 	n := stripLoads(r)
 	for n != nil && n.Kind() == "paren_expr" {
 		n = stripLoads(n.Child("sub_expr"))
@@ -165,15 +182,8 @@ func (e *fileEmitter) sliceKey(n ast.Node) string {
 // variable declared next to it. A `var` is tracked only when every write to it is an assignment,
 // which updates the variable; one passed inout or mutated in place is not.
 func (e *fileEmitter) bindSliceBase(p, init ast.Node) {
-	if e.scopes == nil || !isArraySlice(e.m.typeOf(p.Type())) {
-		return
-	}
-	f := e.scopes.patFrames[nodeKey(p)]
+	f := e.sliceBinding(p)
 	if f == nil {
-		return
-	}
-	isVar := e.isVarPattern(p)
-	if !isVar && f.lets[p.Name()] != 1 || isVar && !e.sliceVarTrackable(f, p.Name()) {
 		return
 	}
 	lo, ok := e.sliceBase(init)
@@ -186,6 +196,84 @@ func (e *fileEmitter) bindSliceBase(p, init ast.Node) {
 		e.sliceLos = map[string]string{}
 	}
 	e.sliceLos[fmt.Sprintf("%p|%s", f, p.Name())] = v
+}
+
+// sliceBinding is the frame declaring the ArraySlice that the `let` or `var` pattern p binds, when
+// the start index of that variable can be tracked; nil otherwise.
+func (e *fileEmitter) sliceBinding(p ast.Node) *valueFrame {
+	if e.scopes == nil || !isArraySlice(e.m.typeOf(p.Type())) {
+		return nil
+	}
+	f := e.scopes.patFrames[nodeKey(p)]
+	if f == nil {
+		return nil
+	}
+	isVar := e.isVarPattern(p)
+	if !isVar && f.lets[p.Name()] != 1 || isVar && !e.sliceVarTrackable(f, p.Name()) {
+		return nil
+	}
+	return f
+}
+
+// prepareSliceBase is called before the statement binding p to init is emitted. When the start index
+// of the ArraySlice that init makes depends on an operand that cannot be evaluated twice, such as a
+// call, it evaluates that operand into a temporary, which both init and the start index then read.
+// The returned function forgets the temporaries once the statement is done.
+func (e *fileEmitter) prepareSliceBase(p, init ast.Node) func() {
+	if e.sliceBinding(p) == nil {
+		return func() {}
+	}
+	return e.hoistSliceOperands(init)
+}
+
+// hoistSliceOperands evaluates into temporaries the operands of src that its start index needs and
+// that cannot be evaluated twice. The returned function forgets them.
+func (e *fileEmitter) hoistSliceOperands(src ast.Node) func() {
+	save := e.sliceDry
+	e.sliceDry = true
+	_, known := e.sliceBase(src)
+	e.sliceDry = save
+	if known {
+		return func() {}
+	}
+	e.sliceHoist = true
+	e.sliceHoisted = nil
+	e.sliceBase(src)
+	e.sliceHoist = false
+	keys := e.sliceHoisted
+	e.sliceHoisted = nil
+	return func() {
+		for _, k := range keys {
+			delete(e.exprSubst, k)
+		}
+	}
+}
+
+// sliceHoistable reports whether the start index sliceBase is working out may hoist an operand of an
+// expression whose other operand, base, is evaluated before it: base must be a plain read, so that
+// evaluating the operand first does not change what Swift does.
+func (e *fileEmitter) sliceHoistable(base ast.Node) bool {
+	if !e.sliceHoist {
+		return false
+	}
+	return e.pureOperand(base)
+}
+
+// hoistSliceOperand evaluates n into a temporary that later emissions of n read, or, while sliceBase
+// only asks whether a start index can be told, stands in for one.
+func (e *fileEmitter) hoistSliceOperand(n ast.Node) {
+	if _, ok := e.exprSubst[nodeKey(n)]; ok {
+		return
+	}
+	if e.sliceDry {
+		if e.exprSubst == nil {
+			e.exprSubst = map[uintptr]string{}
+		}
+		e.exprSubst[nodeKey(n)] = ""
+	} else {
+		e.hoist(n)
+	}
+	e.sliceHoisted = append(e.sliceHoisted, nodeKey(n))
 }
 
 // sliceVarTrackable reports whether the ArraySlice variable name, declared once in f, is written only
@@ -233,10 +321,13 @@ func (e *fileEmitter) sliceBaseKnown(src ast.Node, f *valueFrame, name string) b
 	}
 	// The variable itself is tracked if the rest of its writes allow it.
 	e.sliceLos[key] = "lo"
-	save := e.sliceDry
-	e.sliceDry = true
+	save, saveHoist, saveHoisted := e.sliceDry, e.sliceHoist, e.sliceHoisted
+	e.sliceDry, e.sliceHoist, e.sliceHoisted = true, true, nil
 	_, ok := e.sliceBase(src)
-	e.sliceDry = save
+	for _, k := range e.sliceHoisted {
+		delete(e.exprSubst, k)
+	}
+	e.sliceDry, e.sliceHoist, e.sliceHoisted = save, saveHoist, saveHoisted
 	if !had {
 		delete(e.sliceLos, key)
 	}
@@ -263,13 +354,17 @@ func (e *fileEmitter) assignSliceBase(dest, src ast.Node) func() {
 	if !tracked {
 		return func() {}
 	}
+	forget := e.hoistSliceOperands(src)
 	next, ok := e.sliceBase(src)
 	if !ok {
 		next = e.m.Unsup("arrayslice-index-of-unknown-start", e.where, "int")
 	}
 	v := e.newTmp("lo")
 	e.w("%s := %s\n", v, next)
-	return func() { e.w("%s = %s\n", lo, v) }
+	return func() {
+		e.w("%s = %s\n", lo, v)
+		forget()
+	}
 }
 
 // sliceOffset is the start index to subtract from a Swift index into the ArraySlice base, "" when it
