@@ -108,6 +108,7 @@ type Module struct {
 	Test            bool     // transpiling a test target into the package under test
 	Target          string
 	dm              *types.Demangler
+	opaqueSpelled   map[string]string // demangled opaque result type -> its spelling, for dependents
 	typesByQName    map[string]*DeclInfo
 	decls           map[string]*DeclInfo
 	sorted          []*DeclInfo       // decls ordered by key, built on first use after a change to decls
@@ -553,6 +554,12 @@ func New(name string, files []ast.File, rtPath string, opts ...Option) (*Module,
 		return nil, err
 	}
 	m.dm = dm
+	// Opaque result types a dependency declares are spelled as it spelled them.
+	for _, d := range m.Deps {
+		for orig, text := range d.opaqueSpelled {
+			dm.SpellOpaqueText(orig, text)
+		}
+	}
 	for _, f := range files {
 		for _, it := range f.Items {
 			ast.Walk(it, func(n ast.Node) { m.spellOpaque(n) })
@@ -2220,9 +2227,20 @@ func (m *Module) spellOpaque(n ast.Node) {
 	case "Sequence", "Collection", "BidirectionalCollection", "RandomAccessCollection":
 		// The runtime models every sequence as a slice of its elements, lazy ones included.
 		if elem != "" {
-			m.dm.SetOpaque(sym, "["+elem+"]")
+			m.setOpaque(sym, "["+elem+"]")
 			return
 		}
 	}
-	m.dm.SetOpaque(sym, "some "+proto)
+	m.setOpaque(sym, "some "+proto)
+}
+
+func (m *Module) setOpaque(sym, text string) {
+	orig := m.dm.SetOpaque(sym, text)
+	if orig == "" {
+		return
+	}
+	if m.opaqueSpelled == nil {
+		m.opaqueSpelled = map[string]string{}
+	}
+	m.opaqueSpelled[orig] = text
 }
