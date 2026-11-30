@@ -252,6 +252,14 @@ func SliceRemoveAt[T any](xs *[]T, i int) T {
 // SliceInsertAt is Array.insert(_:at:).
 func SliceInsertAt[T any](xs *[]T, v T, i int) { *xs = slices.Insert(*xs, i, v) }
 
+// SliceInsertContentsOfAt is Array.insert(contentsOf:at:).
+func SliceInsertContentsOfAt[T any](xs *[]T, other []T, i int) {
+	if i < 0 || i > len(*xs) {
+		Trap("Array index is out of range")
+	}
+	*xs = slices.Insert(*xs, i, other...)
+}
+
 // SliceRemoveAll is Array.removeAll().
 func SliceRemoveAll[T any](xs *[]T) { *xs = []T{} }
 

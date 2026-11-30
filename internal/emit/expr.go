@@ -419,7 +419,7 @@ func (e *fileEmitter) exprRaw(n ast.Node) string {
 		if t := e.m.typeOf(n.Type()); t != nil && t.Kind == types.Named && e.m.IsOptionSet(t.Name) {
 			return "swiftrt.OptionSetOf[" + gt + "](" + strings.Join(parts, ", ") + ")"
 		}
-		if gt == "swiftrt.NSStringCompareOptions" {
+		if gt == "swiftrt.NSStringCompareOptions" || gt == "swiftrt.NSRegularExpressionOptions" || gt == "swiftrt.RegularExpressionOptions" {
 			// The runtime models String.CompareOptions as the bit mask NSString's options are.
 			return "(" + strings.Join(append([]string{gt + "(0)"}, parts...), " | ") + ")"
 		}
