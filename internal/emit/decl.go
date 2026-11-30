@@ -79,12 +79,15 @@ type fileEmitter struct {
 	lent        map[uintptr]bool    // closures a library call holds only inside its result
 	sliceLos    map[string]string   // local ArraySlice constant → the Go variable holding its start index
 	sliceDry    bool                // sliceBase only reports whether a start index can be told
-	localFuncs  map[string]ast.Node // functions declared inside the file's function bodies, by USR
-	keptParams  map[string]bool     // type parameters callers name though no parameter or result does
-	witnessOf   map[string]string   // type parameter → the witnessed protocol it conforms to, its Go bound being any
-	registered  map[string]bool     // carriers of generic foreign types this file registers, by Go type and carrier
-	keep        []keepFrame         // the open scopes of the function being emitted, innermost last
-	keepBound   []ast.Node          // the patterns an if or while condition bound for the block emitted next
+	sliceHoist  bool                // sliceBase may hoist operands that cannot be evaluated twice
+	// sliceHoisted is the exprSubst keys of the operands sliceBase hoisted.
+	sliceHoisted []uintptr
+	localFuncs   map[string]ast.Node // functions declared inside the file's function bodies, by USR
+	keptParams   map[string]bool     // type parameters callers name though no parameter or result does
+	witnessOf    map[string]string   // type parameter → the witnessed protocol it conforms to, its Go bound being any
+	registered   map[string]bool     // carriers of generic foreign types this file registers, by Go type and carrier
+	keep         []keepFrame         // the open scopes of the function being emitted, innermost last
+	keepBound    []ast.Node          // the patterns an if or while condition bound for the block emitted next
 }
 
 // blankStringLiterals is Go source with the contents of its string and rune literals and its

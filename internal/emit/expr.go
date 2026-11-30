@@ -2757,7 +2757,13 @@ func (e *fileEmitter) methodCall(n ast.Node, d ast.Node, base ast.Node, as []arg
 		}
 	}
 	if base != nil {
-		switch d.Str("base_name") {
+		name := d.Str("base_name")
+		if name == "index" && (len(as) == 0 || as[0].label != "of" && as[0].label != "where") {
+			// index(after:), index(before:) and index(_:offsetBy:) take and return indices of the
+			// slice, which need no shift.
+			name = ""
+		}
+		switch name {
 		case "firstIndex", "lastIndex", "index", "startIndex", "endIndex":
 			if lo := e.sliceOffset(base); lo != "" {
 				out := e.methodCallForeign(n, d, base, as)
@@ -4318,6 +4324,9 @@ func lessOp(less, op, a, b string) string {
 // isPure reports an operand whose evaluation has no effects, so it can be evaluated out of order: a
 // literal, a stored local or global, or a stored property or tuple element of one.
 func (e *fileEmitter) isPure(n ast.Node) bool {
+	if _, ok := e.exprSubst[nodeKey(n)]; ok {
+		return true
+	}
 	switch n.Kind() {
 	case "integer_literal_expr", "float_literal_expr", "boolean_literal_expr", "string_literal_expr", "nil_literal_expr":
 		return true

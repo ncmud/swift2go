@@ -589,6 +589,7 @@ func (e *fileEmitter) bindPattern(p ast.Node, init ast.Node, declare bool) {
 			e.w("var %s %s\n", name, gt)
 			return
 		}
+		defer e.prepareSliceBase(p, init)()
 		s := sinkLet
 		if e.isVarPattern(p) {
 			s = sinkStore
