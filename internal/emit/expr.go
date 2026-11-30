@@ -5,6 +5,7 @@ import (
 	"maps"
 	"math/big"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -3199,6 +3200,11 @@ func (e *fileEmitter) ctorCall(n ast.Node, d ast.Node, as []arg) string {
 				return "swiftrt.RawInitOf[" + e.m.GoType(inner, e.generics) + "](" + ss[0] + ")"
 			case "from":
 				return "swiftrt.DecodeAs[" + e.m.GoType(inner, e.generics) + "](" + ss[0] + ")"
+			case "":
+				// `F(members)` for an option set F: SetAlgebra's initializer from a sequence of its elements.
+				if fn := stripConv(n.Child("fn")); sig.owner == "Swift.SetAlgebra" && rt.Kind == types.Generic && fn != nil && fn.Kind() == "constructor_ref_call_expr" && len(fn.Child("args").List("args")) > 0 {
+					return "swiftrt.AnyOptionSetOf(" + e.metaReceiver(fn.Child("args").List("args")[0].Child("expr")) + ", " + ss[0] + ")"
+				}
 			}
 		}
 	}
@@ -5015,8 +5021,15 @@ func erasesMetaGeneric(m *Module, fn ast.Node, param string) bool {
 // as an argument, to a callee that needs the type itself rather than a value of it.
 func forwardsMetatype(m *Module, fn ast.Node, param string) bool {
 	found := false
+	selfArgs := map[uintptr]bool{}
 	ast.Walk(fn.Child("body"), func(n ast.Node) {
-		if found || n.Kind() != "argument" {
+		if k := n.Kind(); k == "constructor_ref_call_expr" || k == "dot_syntax_call_expr" {
+			// `C(...)` and `C.member(...)` apply the member to the type, which is not an argument of the call.
+			if args := n.Child("args").List("args"); len(args) > 0 {
+				selfArgs[reflect.ValueOf(map[string]any(args[0])).Pointer()] = true
+			}
+		}
+		if found || n.Kind() != "argument" || selfArgs[reflect.ValueOf(map[string]any(n)).Pointer()] {
 			return
 		}
 		ex := stripLoads(n.Child("expr"))
