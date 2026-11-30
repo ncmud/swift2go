@@ -15,6 +15,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 )
 
 // A Destination is the platform the Swift sources are compiled for, which decides the branches of
@@ -290,6 +291,9 @@ func BuildDependencies(pkgDir, buildDir string, d Destination, targets map[strin
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("swift build --target %s for %s: %w", n, d.Triple, err)
 		}
+		if t, ok := targets[n]; ok && len(t.Plugins) > 0 {
+			touchPluginOutputs(t, buildDir)
+		}
 	}
 	return os.WriteFile(stamp, []byte(key), 0o644)
 }
@@ -349,4 +353,21 @@ func dependencyKey(pkgDir string, d Destination, targets map[string]Target, buil
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// touchPluginOutputs marks the build-tool plugin outputs of t as current. A plugin that finds its output
+// unchanged leaves the files alone, so after an edit to a non-Swift input that does not change the output
+// (a generator's config file) they stay older than the input although `swift build` just succeeded.
+func touchPluginOutputs(t Target, buildDir string) {
+	var files []string
+	_ = filepath.WalkDir(PluginOutputDir(t, buildDir), func(p string, e fs.DirEntry, err error) error {
+		if err == nil && !e.IsDir() && strings.HasSuffix(p, ".swift") {
+			files = append(files, p)
+		}
+		return nil
+	})
+	now := time.Now()
+	for _, p := range files {
+		_ = os.Chtimes(p, now, now)
+	}
 }
