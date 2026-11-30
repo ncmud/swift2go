@@ -174,6 +174,26 @@ func AnyRawValue(v any) any {
 	panic(fmt.Sprintf("swiftrt.AnyRawValue: %T has no raw value", v))
 }
 
+// AnyOptionSetOf is `F(members)` for a type parameter's option set F: the union of the members' bits.
+// like is a value of F's concrete type, which gives the result its type when T is only F's protocol.
+func AnyOptionSetOf[T any](like T, members []T) T {
+	set := reflect.New(reflect.TypeOf(like)).Elem()
+	bits := set.FieldByName("RawValue")
+	if !bits.IsValid() {
+		panic(fmt.Sprintf("swiftrt.AnyOptionSetOf: %T is not an option set", like))
+	}
+	for _, m := range members {
+		mb := reflect.ValueOf(m).FieldByName("RawValue")
+		switch bits.Kind() {
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+			bits.SetInt(bits.Int() | mb.Int())
+		default:
+			bits.SetUint(bits.Uint() | mb.Uint())
+		}
+	}
+	return set.Interface().(T) //nolint:forcetypeassert // set has like's type, which is a T
+}
+
 // osBits replaces the raw bits of the option set *set with op of them and member's.
 func osBits[T any](set *T, member T, op func(s, m uint64) uint64) {
 	s, m := reflect.ValueOf(set).Elem().FieldByName("RawValue"), reflect.ValueOf(member).FieldByName("RawValue")
