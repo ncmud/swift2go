@@ -1579,6 +1579,12 @@ func (e *fileEmitter) subscriptAssign(dest, src ast.Node) (string, bool) {
 			return "swiftrt.MapSetRef(" + m + ", " + k + ", " + e.expr(src) + ")", true
 		}
 	}
+	if bt.Kind == types.Dict && len(bt.Args) == 2 && bt.Args[1].Kind != types.Optional && e.m.GoType(bt.Args[1], e.generics) == "any" {
+		// An `Any?` is a Go `any` that is nil when absent, not a pointer: nil removes the entry.
+		if t := e.m.typeOf(src.Type()); t != nil && t.Kind == types.Optional && len(t.Args) == 1 && e.m.GoType(t.Args[0], e.generics) == "any" {
+			return "swiftrt.MapSetRef(" + m + ", " + k + ", " + e.expr(src) + ")", true
+		}
+	}
 	return "swiftrt.MapSet(" + m + ", " + k + ", " + e.owned(src, sinkStore) + ")", true
 }
 

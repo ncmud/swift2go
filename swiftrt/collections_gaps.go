@@ -742,10 +742,21 @@ func SliceInitStrideThrough[S ~[]T, T any](xs []T) S { return S(slices.Clone(xs)
 
 // SliceRemoveSubrange is Swift `Array.removeSubrange(_:)` for a Range or ClosedRange of indices;
 // it traps when the range reaches outside the array.
-func SliceRemoveSubrange[T any](xs *[]T, r interval[int]) {
-	lo, hi, closed := r.interval()
-	if closed {
-		hi++
+func SliceRemoveSubrange[T any](xs *[]T, r any) {
+	var lo, hi int
+	switch r := r.(type) {
+	case Range[int]:
+		lo, hi = r.Lo, r.Hi
+	case ClosedRange[int]:
+		lo, hi = r.Lo, r.Hi+1
+	case PartialRangeFrom[int]:
+		lo, hi = r.Lo, len(*xs)
+	case PartialRangeUpTo[int]:
+		lo, hi = 0, r.Hi
+	case PartialRangeThrough[int]:
+		lo, hi = 0, r.Hi+1
+	default:
+		Trap("Array.removeSubrange: unsupported range type")
 	}
 	if lo < 0 {
 		Trap("Array replace: subrange start is negative")
