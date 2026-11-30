@@ -57,3 +57,27 @@ func TestBuildDependenciesSkipsUnchangedBuilds(t *testing.T) {
 		t.Fatal("another triple reused the stamp")
 	}
 }
+
+// TestBuildDependenciesRefreshesPluginOutputs checks that a successful build leaves the plugin outputs of a target
+// newer than a non-Swift file edited since they were written.
+func TestBuildDependenciesRefreshesPluginOutputs(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "swift"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	pkg := t.TempDir()
+	build := t.TempDir()
+	old := time.Now().Add(-time.Hour)
+	tgt := Target{Name: "Spec", Path: "Sources/Spec", ModuleType: "SwiftTarget", Dir: pkg, Plugins: []string{"Gen"}}
+	out := filepath.Join(PluginOutputDir(tgt, build), "Gen.swift")
+	write(t, out, "let x = 1\n", old)
+	write(t, filepath.Join(pkg, "Sources/Spec/config.yaml"), "a: 1\n", time.Now().Add(-time.Minute))
+	d := Destination{SDK: "sdk", Triple: "aarch64-swift-linux-musl"}
+	if err := BuildDependencies(pkg, build, d, map[string]Target{"Spec": tgt}, []string{"Spec"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pluginOutputs(tgt, build, build); err != nil {
+		t.Fatal(err)
+	}
+}
