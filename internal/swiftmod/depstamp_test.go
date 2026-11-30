@@ -81,3 +81,35 @@ func TestBuildDependenciesRefreshesPluginOutputs(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestBuildDependenciesRefreshesPluginOutputsWhenUpToDate checks that a run whose stamp is current, written before
+// outputs were refreshed, still leaves the plugin outputs newer than the non-Swift files of the target.
+func TestBuildDependenciesRefreshesPluginOutputsWhenUpToDate(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "swift"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	pkg := t.TempDir()
+	build := t.TempDir()
+	tgt := Target{Name: "Spec", Path: "Sources/Spec", ModuleType: "SwiftTarget", Dir: pkg, Plugins: []string{"Gen"}}
+	targets := map[string]Target{"Spec": tgt}
+	d := Destination{SDK: "sdk", Triple: "aarch64-swift-linux-musl"}
+	out := filepath.Join(PluginOutputDir(tgt, build), "Gen.swift")
+	write(t, out, "let x = 1\n", time.Now().Add(-time.Hour))
+	write(t, filepath.Join(pkg, "Sources/Spec/config.yaml"), "a: 1\n", time.Now().Add(-time.Minute))
+	if err := BuildDependencies(pkg, build, d, targets, []string{"Spec"}); err != nil {
+		t.Fatal(err)
+	}
+	// The stamp is now current; age the outputs as a run before the refresh existed left them.
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(out, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := BuildDependencies(pkg, build, d, targets, []string{"Spec"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pluginOutputs(tgt, build, build); err != nil {
+		t.Fatal(err)
+	}
+}
