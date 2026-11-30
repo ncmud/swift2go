@@ -1517,6 +1517,19 @@ func (e *fileEmitter) lvalue(n ast.Node) string {
 		if v, ok := e.opaque[nodeID(n)]; ok {
 			return v
 		}
+	case "keypath_application_expr":
+		if kp := n.Child("keypath"); strings.HasPrefix(e.exprGoType(kp), "swiftrt.WritableKeyPath[") {
+			// `base[keyPath: kp].field = v` mutates a copy of the value read through the path, then writes it back.
+			base := stripLoads(n.Child("base"))
+			recv := "&" + e.lvalue(base)
+			if t := e.m.typeOf(base.Type()); t != nil && e.m.isReferenceGo(t, e.m.GoType(t, e.generics)) {
+				recv = "swiftrt.Ref(" + e.expr(base) + ")"
+			}
+			path, tmp := e.newTmp("kp"), e.newTmp("wb")
+			e.w("%s := %s\n%s := swiftrt.Copy(%s.Get(*%s))\n", path, e.expr(kp), tmp, path, recv)
+			e.post = append(e.post, path+".Set("+recv+", "+tmp+")")
+			return tmp
+		}
 	case "call_expr", "dot_syntax_call_expr":
 		// Swift only writes through a call result that is a class reference, or through a nonmutating setter of
 		// a value; bind it once so the call runs once.
