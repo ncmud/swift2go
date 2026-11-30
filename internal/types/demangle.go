@@ -221,6 +221,14 @@ func (d *Demangler) Get(s string) string {
 	return s
 }
 
+// SetOpaque spells the opaque result type sym as text, such as "some Sequence<Mod.Foo>", in place of the
+// "<<opaque return type of Mod.f() -> some>>.0" swift-demangle gives it.
+func (d *Demangler) SetOpaque(sym, text string) {
+	if strings.Contains(d.cache[sym], "opaque return type of") {
+		d.cache[sym] = text
+	}
+}
+
 // Lookup returns the demangled form and whether s was demangled.
 func (d *Demangler) Lookup(s string) (string, bool) {
 	v, ok := d.cache[s]

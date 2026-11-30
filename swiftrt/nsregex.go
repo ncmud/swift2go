@@ -52,6 +52,59 @@ func NSRegularExpressionInitPattern(pattern string) *Regex {
 	return r
 }
 
+// NSRegularExpressionOptions is Foundation `NSRegularExpression.Options` as its raw bit mask.
+type NSRegularExpressionOptions uint
+
+// RegularExpressionOptions is the name Darwin's output gives NSRegularExpressionOptions.
+type RegularExpressionOptions = NSRegularExpressionOptions
+
+// NSRegularExpression.Options members as Linux declares them.
+const (
+	NSRegularExpressionOptionsCaseInsensitive            NSRegularExpressionOptions = 1
+	NSRegularExpressionOptionsAllowCommentsAndWhitespace NSRegularExpressionOptions = 2
+	NSRegularExpressionOptionsIgnoreMetacharacters       NSRegularExpressionOptions = 4
+	NSRegularExpressionOptionsDotMatchesLineSeparators   NSRegularExpressionOptions = 8
+	NSRegularExpressionOptionsAnchorsMatchLines          NSRegularExpressionOptions = 16
+	NSRegularExpressionOptionsUseUnixLineSeparators      NSRegularExpressionOptions = 32
+	NSRegularExpressionOptionsUseUnicodeWordBoundaries   NSRegularExpressionOptions = 64
+)
+
+// The same members under the names the emitter gives imported Objective-C constants.
+const (
+	NSRegularExpressionOptionsCENSRegularExpressionOptionsNSRegularExpressionCaseInsensitive            = NSRegularExpressionOptionsCaseInsensitive
+	NSRegularExpressionOptionsCENSRegularExpressionOptionsNSRegularExpressionAllowCommentsAndWhitespace = NSRegularExpressionOptionsAllowCommentsAndWhitespace
+	NSRegularExpressionOptionsCENSRegularExpressionOptionsNSRegularExpressionIgnoreMetacharacters       = NSRegularExpressionOptionsIgnoreMetacharacters
+	NSRegularExpressionOptionsCENSRegularExpressionOptionsNSRegularExpressionDotMatchesLineSeparators   = NSRegularExpressionOptionsDotMatchesLineSeparators
+	NSRegularExpressionOptionsCENSRegularExpressionOptionsNSRegularExpressionAnchorsMatchLines          = NSRegularExpressionOptionsAnchorsMatchLines
+	NSRegularExpressionOptionsCENSRegularExpressionOptionsNSRegularExpressionUseUnixLineSeparators      = NSRegularExpressionOptionsUseUnixLineSeparators
+	NSRegularExpressionOptionsCENSRegularExpressionOptionsNSRegularExpressionUseUnicodeWordBoundaries   = NSRegularExpressionOptionsUseUnicodeWordBoundaries
+)
+
+// NSRegularExpressionInitPatternOptions is Foundation `NSRegularExpression(pattern:options:)`. Case
+// insensitivity, dot-matches-newline and anchors-match-lines become inline flags; the other options
+// panic as unsupported.
+func NSRegularExpressionInitPatternOptions(pattern string, options NSRegularExpressionOptions) *Regex {
+	if options&^(NSRegularExpressionOptionsCaseInsensitive|NSRegularExpressionOptionsDotMatchesLineSeparators|NSRegularExpressionOptionsAnchorsMatchLines) != 0 {
+		panic(fmt.Sprintf("swiftrt: NSRegularExpression.Options %#x are not supported", uint(options)))
+	}
+	flags := ""
+	if options&NSRegularExpressionOptionsCaseInsensitive != 0 {
+		flags += "i"
+	}
+	if options&NSRegularExpressionOptionsDotMatchesLineSeparators != 0 {
+		flags += "s"
+	}
+	if options&NSRegularExpressionOptionsAnchorsMatchLines != 0 {
+		flags += "m"
+	}
+	if flags == "" {
+		return NSRegularExpressionInitPattern(pattern)
+	}
+	r := NSRegularExpressionInitPattern("(?" + flags + ")" + pattern)
+	r.Pattern = pattern
+	return r
+}
+
 // compileICU compiles an ICU pattern on RE2, or on regexp2's backtracking engine when it uses ICU syntax RE2
 // lacks. It reports false for a pattern that is invalid, and panics for one neither engine accepts.
 func compileICU(pattern string, caseInsensitive bool) (*Regex, bool) {

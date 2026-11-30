@@ -554,6 +554,11 @@ func New(name string, files []ast.File, rtPath string, opts ...Option) (*Module,
 	}
 	m.dm = dm
 	for _, f := range files {
+		for _, it := range f.Items {
+			ast.Walk(it, func(n ast.Node) { m.spellOpaque(n) })
+		}
+	}
+	for _, f := range files {
 		m.indexing = f.Filename
 		m.index(f.Items, "", "")
 	}
@@ -2185,4 +2190,39 @@ func (m *Module) namesLocalType(sig string) bool {
 		}
 	}
 	return false
+}
+
+// spellOpaque gives an opaque result type (`some Sequence<Foo>`) the spelling of its requirements: the
+// protocol it conforms to; a sequence with a fixed Element is the array of them.
+func (m *Module) spellOpaque(n ast.Node) {
+	if n.Kind() != "opaque_type" {
+		return
+	}
+	sym := n.Str("declared_interface_type")
+	var proto, elem string
+	for _, req := range n.List("reqs") {
+		switch req.Str("kind") {
+		case "conforms_to":
+			if req.Str("first_type") == "$sxD" && proto == "" {
+				proto = m.dm.Get(req.Str("protocol"))
+			}
+		case "same_type":
+			if strings.HasPrefix(req.Str("first_type"), "$s7Element") {
+				elem = m.dm.Get(req.Str("second_type"))
+			}
+		}
+	}
+	if sym == "" || proto == "" {
+		return
+	}
+	proto = proto[strings.LastIndex(proto, ".")+1:]
+	switch proto {
+	case "Sequence", "Collection", "BidirectionalCollection", "RandomAccessCollection":
+		// The runtime models every sequence as a slice of its elements, lazy ones included.
+		if elem != "" {
+			m.dm.SetOpaque(sym, "["+elem+"]")
+			return
+		}
+	}
+	m.dm.SetOpaque(sym, "some "+proto)
 }

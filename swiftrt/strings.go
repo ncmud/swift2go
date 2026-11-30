@@ -397,3 +397,6 @@ func StringMap[U any](s string, f func(Character) U) []U { return SliceMap(Strin
 func StringFilter(s string, f func(Character) bool) string {
 	return strings.Join(SliceFilter(StringChars(s), f), "")
 }
+
+// StringAppending is Foundation `String.appending(_:)`.
+func StringAppending(s, t string) string { return s + t }
