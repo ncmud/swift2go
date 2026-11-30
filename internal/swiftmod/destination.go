@@ -278,6 +278,8 @@ func BuildDependencies(pkgDir, buildDir string, d Destination, targets map[strin
 	}
 	if old, err := os.ReadFile(stamp); err == nil && string(old) == key {
 		fmt.Fprintf(os.Stderr, "swift2go: the %d dependency builds for %s are up to date\n", len(build), d.Triple)
+		// A stamp written before outputs were refreshed leaves them older than their inputs for good.
+		touchBuiltPluginOutputs(targets, build, buildDir)
 		return nil
 	}
 	_ = os.Remove(stamp)
@@ -291,11 +293,17 @@ func BuildDependencies(pkgDir, buildDir string, d Destination, targets map[strin
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("swift build --target %s for %s: %w", n, d.Triple, err)
 		}
+	}
+	touchBuiltPluginOutputs(targets, build, buildDir)
+	return os.WriteFile(stamp, []byte(key), 0o644)
+}
+
+func touchBuiltPluginOutputs(targets map[string]Target, build []string, buildDir string) {
+	for _, n := range build {
 		if t, ok := targets[n]; ok && len(t.Plugins) > 0 {
 			touchPluginOutputs(t, buildDir)
 		}
 	}
-	return os.WriteFile(stamp, []byte(key), 0o644)
 }
 
 // dependencyKey identifies what the `swift build` runs of [BuildDependencies] read: the swift
