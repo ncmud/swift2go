@@ -673,7 +673,12 @@ func (e *fileEmitter) protocolForwardersFor(n ast.Node, q string) {
 				if res == "" {
 					ret = ""
 				}
-				e.w("func (self %s) %s(%s) %s { %s%s%s%s(self%s)%s }\n\n", recv, req, params, res, ret, pfx, info.GoName, e.conformerAssocTypeArgs(info, q, pm), prefixComma(args), ptr)
+				selfArg := "self"
+				if !strings.HasPrefix(recv, "*") && e.m.HasMutatingMethods(q) {
+					// A value receiver cannot pass itself as the protocol when the struct's methods take pointers.
+					selfArg = "swiftrt.Ref(self)"
+				}
+				e.w("func (self %s) %s(%s) %s { %s%s%s%s(%s%s)%s }\n\n", recv, req, params, res, ret, pfx, info.GoName, e.conformerAssocTypeArgs(info, q, pm), selfArg, prefixComma(args), ptr)
 			}
 		}
 	}
