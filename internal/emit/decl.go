@@ -1019,7 +1019,9 @@ func (e *fileEmitter) payloadEnum(n ast.Node, info *DeclInfo, cases []ast.Node) 
 	q := e.m.typeQName(info)
 	decl, use := e.m.typeParamDecl(q), e.m.typeParamUse(q)
 	g := e.typeGenerics(q)
-	e.w("type %s%s interface{ is%s() }\n\n", info.GoName, decl, info.GoName)
+	// A generic enum's marker takes the type's parameters, so Go infers them from an argument of the enum's type.
+	marker := strings.Trim(use, "[]")
+	e.w("type %s%s interface{ is%s(%s) }\n\n", info.GoName, decl, info.GoName, marker)
 	describe := ""
 	for _, d := range e.m.sortedDecls() {
 		if d.Owner == q && d.Kind == "var_decl" && !d.Static && d.OnPayloadEnum && d.Node.Name() == "description" {
@@ -1032,7 +1034,7 @@ func (e *fileEmitter) payloadEnum(n ast.Node, info *DeclInfo, cases []ast.Node) 
 		for i, p := range c.Child("params").List("params") {
 			e.w("\tF%d %s\n", i, e.m.GoType(e.m.typeOf(p.Str("interface_type")), g))
 		}
-		e.w("}\n\nfunc (%s%s) is%s() {}\n\n", ci.GoName, use, info.GoName)
+		e.w("}\n\nfunc (%s%s) is%s(%s) {}\n\n", ci.GoName, use, info.GoName, marker)
 		var labels []string
 		for _, p := range c.Child("params").List("params") {
 			labels = append(labels, strconv.Quote(p.Name()))
@@ -1221,7 +1223,8 @@ func nestedInParamTypes(m *Module, fn ast.Node, param string) bool {
 func (e *fileEmitter) retroactiveConformances(n ast.Node, q string) {
 	var dep *Module
 	for _, d := range e.m.Deps {
-		if k := d.typeKinds[q]; k == "struct_decl" || k == "class_decl" {
+		// A payload enum is a Go interface, which cannot have methods of its own.
+		if k := d.typeKinds[q]; k == "struct_decl" || k == "class_decl" || k == "enum_decl" && !e.m.IsPayloadEnum(q) {
 			dep = d
 		}
 	}
@@ -1686,15 +1689,8 @@ func (e *fileEmitter) funcDecl(n ast.Node, self *DeclInfo) {
 		}
 		e.erasePhantomTypeParams(selfT + " " + params + " " + res)
 		tps := e.typeParamList()
-		if info.GenericFree && self.Kind != "foreign" && self.Kind != "class_decl" && !info.ProtoExt && !strings.Contains(selfT, "[") {
-			// A method of a generic struct made free for its constraints keeps the struct's parameters.
-			if args := e.selfTypeArgs(self); args != "" {
-				if tps == "" {
-					tps = strings.TrimSuffix(strings.TrimPrefix(args, "["), "]")
-					tps = "[" + strings.ReplaceAll(tps, ", ", " any, ") + " any]"
-				}
-				selfT = strings.Replace(selfT, e.m.LocalTypeName(info.Owner), e.m.LocalTypeName(info.Owner)+args, 1)
-			}
+		if (info.GenericFree || info.OnPayloadEnum) && self.Kind != "foreign" && self.Kind != "class_decl" && !info.ProtoExt {
+			tps, selfT = e.freeSelfTypeArgs(info, self, tps, selfT)
 		}
 		e.w("func %s%s(self %s%s) %s ", info.GoName, tps, selfT, prefixComma(params), res)
 	default:
@@ -2007,6 +2003,8 @@ func (e *fileEmitter) computedVar(n ast.Node, info *DeclInfo, self *DeclInfo) {
 			if st := e.m.GoType(e.m.typeOf(getter.Child("implicit_self_decl").Str("interface_type")), e.generics); st != "" && !strings.HasPrefix(st, "any") {
 				selfT = st
 			}
+		} else if info.OnPayloadEnum && !info.ProtoExt {
+			tps, selfT = e.freeSelfTypeArgs(info, self, tps, selfT)
 		}
 		e.w("func %s%s(self %s) %s ", info.GoName, tps, selfT, res)
 	default:
@@ -2275,6 +2273,13 @@ func (e *fileEmitter) storedPropertyInits(typeNode ast.Node) {
 	}
 }
 
+// keepsCtorTypeParam lists the protocols that leave an initializer's own type parameter a Go type parameter:
+// the runtime reaches their requirements through the type, as swiftrt.AllCasesOf and swiftrt.AnyRawValue do.
+var keepsCtorTypeParam = map[string]bool{
+	"Swift.Copyable": true, "Swift.Escapable": true, "Swift.Sendable": true, "Swift.CaseIterable": true,
+	"Swift.RawRepresentable": true, "Swift.Equatable": true, "Swift.Hashable": true, "Swift.Comparable": true,
+}
+
 func (e *fileEmitter) ctorDecl(n ast.Node, self *DeclInfo, typeNode ast.Node) {
 	saveIO := e.inoutParams
 	e.inoutParams = nil
@@ -2299,7 +2304,7 @@ func (e *fileEmitter) ctorDecl(n ast.Node, self *DeclInfo, typeNode ast.Node) {
 	ownTypeParams := ""
 	constrained := false
 	for _, r := range n.Child("generic_signature").List("generic_reqs") {
-		if proto := e.m.demangle(r.Str("protocol")); r.Str("kind") == "conforms_to" && !strings.Contains(e.m.demangle(r.Str("first_type")), ".") && proto != "Swift.Copyable" && proto != "Swift.Escapable" && proto != "Swift.Sendable" {
+		if proto := e.m.demangle(r.Str("protocol")); r.Str("kind") == "conforms_to" && !strings.Contains(e.m.demangle(r.Str("first_type")), ".") && !keepsCtorTypeParam[proto] {
 			if _, typeParam := e.generics[e.m.demangle(r.Str("first_type"))]; !typeParam {
 				constrained = true
 			}
@@ -2964,6 +2969,24 @@ func (e *fileEmitter) dropUnusedOwnerParams(mark int, name, owner string) func()
 		e.b.WriteString(decl)
 		e.b.WriteString(rest)
 	}
+}
+
+// freeSelfTypeArgs gives a member of a generic type that is emitted as a package-level function, such as a
+// method of a generic payload enum, the type's parameters: tps gains them, and selfT is instantiated with
+// them.
+func (e *fileEmitter) freeSelfTypeArgs(info, self *DeclInfo, tps, selfT string) (string, string) {
+	args := e.selfTypeArgs(self)
+	if args == "" || strings.Contains(selfT, "[") {
+		return tps, selfT
+	}
+	decl := "[" + strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(args, "["), "]"), ", ", " any, ") + " any]"
+	switch {
+	case tps == "":
+		tps = decl
+	case info.OnPayloadEnum:
+		tps = mergeTypeParams(decl, tps)
+	}
+	return tps, strings.Replace(selfT, e.m.LocalTypeName(info.Owner), e.m.LocalTypeName(info.Owner)+args, 1)
 }
 
 func (e *fileEmitter) selfTypeDecl(self *DeclInfo) string {

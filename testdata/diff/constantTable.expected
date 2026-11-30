@@ -1,0 +1,8 @@
+shape:SHAPE+ ["bigcircle", "smallsquare"]
+shape2:S ["bigCircle!", "smallSquare!"]
+travel ["walked=on foot", "flew=by air"]
+fall ["landed=safe", "splattered=ouch"]
+plain ["one=-", "two=-"]
+PLAIN ["one", "two"]
+X/3
+safe

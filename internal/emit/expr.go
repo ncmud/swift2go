@@ -2056,6 +2056,11 @@ func (e *fileEmitter) keyPath(n ast.Node) string {
 		if info == nil {
 			sig := parseDeclSig(e.m.demangle(c.Child("decl").Str("decl_usr")))
 			ownerT := types.Parse(sig.owner)
+			if gt := e.m.GoType(base, e.generics); sig.owner == "Swift.RawRepresentable" && sig.base == "rawValue" && gt != "" && gt != "any" {
+				// A type parameter's raw value, as in `\.rawValue`, comes back from the runtime as any.
+				acc = "swiftrt.MustAs[" + gt + "](swiftrt.AnyRawValue(" + acc + "))"
+				continue
+			}
 			if e.m.isProtocol(sig.owner) || strings.HasPrefix(sig.owner, "Swift.") && strings.HasSuffix(sig.owner, "Collection") || sig.owner == "Swift.Sequence" {
 				// A protocol's member, as `\.first` is Collection's: the runtime names it for the type it reads.
 				ownerT = cbase
@@ -2202,6 +2207,17 @@ func (e *fileEmitter) defaultArg(n ast.Node) string {
 				// `line: Int = #line` takes the caller's line, file and function.
 				return e.magicLiteralAt(ex.Str("kind"), n)
 			}
+			// A default typed by the callee's generic parameters, such as a generic function named as a
+			// closure (`key: (Value) -> String = describe`), takes the types this call binds them to.
+			if bound := e.genericBindings(e.m.typeOf(ex.Type()), e.m.typeOf(n.Type())); len(bound) > 0 {
+				saveG := e.generics
+				e.generics = maps.Clone(e.generics)
+				if e.generics == nil {
+					e.generics = map[string]string{}
+				}
+				maps.Copy(e.generics, bound)
+				defer func() { e.generics = saveG }()
+			}
 			if body := ex.Child("single_expr_body"); ex.Kind() == "autoclosure_expr" && len(ex.Child("params").List("params")) == 0 && body.Kind() == "call_expr" && body.Implicit() {
 				// A function named as the default (`= Type.method`) arrives as a thunk that calls it.
 				return e.autoclosureFunc(ex, nil)
@@ -2218,6 +2234,35 @@ func (e *fileEmitter) defaultArg(n ast.Node) string {
 		}
 	}
 	return e.m.Unsup("default-arg-missing", e.where, e.exprGoType(n))
+}
+
+// genericBindings maps each generic parameter in the callee-side type generic to the Go type of what
+// stands in its place in concrete, the same type as a call site sees it.
+func (e *fileEmitter) genericBindings(generic, concrete *types.Type) map[string]string {
+	bound := map[string]string{}
+	var walk func(g, c *types.Type)
+	walk = func(g, c *types.Type) {
+		if g == nil || c == nil {
+			return
+		}
+		if g.Kind == types.Generic {
+			if c.Kind != types.Generic || c.Name != g.Name {
+				if gt := e.m.GoType(c, e.generics); gt != "" {
+					bound[g.Name] = gt
+				}
+			}
+			return
+		}
+		if g.Kind != c.Kind || len(g.Args) != len(c.Args) {
+			return
+		}
+		for i := range g.Args {
+			walk(g.Args[i], c.Args[i])
+		}
+		walk(g.Result, c.Result)
+	}
+	walk(generic, concrete)
+	return bound
 }
 
 func (e *fileEmitter) tryExpr(n ast.Node) string {
@@ -4963,7 +5008,26 @@ func erasesMetaGeneric(m *Module, fn ast.Node, param string) bool {
 			return false
 		}
 	}
-	return meta && !re.MatchString(m.demangle(fn.Str("result")))
+	return meta && !re.MatchString(m.demangle(fn.Str("result"))) && !forwardsMetatype(m, fn, param)
+}
+
+// forwardsMetatype reports whether fn's body passes the generic parameter's metatype (`Value.self`) on
+// as an argument, to a callee that needs the type itself rather than a value of it.
+func forwardsMetatype(m *Module, fn ast.Node, param string) bool {
+	found := false
+	ast.Walk(fn.Child("body"), func(n ast.Node) {
+		if found || n.Kind() != "argument" {
+			return
+		}
+		ex := stripLoads(n.Child("expr"))
+		if ex.Kind() != "dot_self_expr" && ex.Kind() != "type_expr" {
+			return
+		}
+		if t := m.typeOf(ex.Type()); t != nil && t.Kind == types.Meta && len(t.Args) == 1 && t.Args[0].Kind == types.Generic && t.Args[0].Name == param {
+			found = true
+		}
+	})
+	return found
 }
 
 // simpleDidSet reports a stored property whose only observer is a didSet that never reads
