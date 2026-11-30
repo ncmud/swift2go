@@ -683,6 +683,16 @@ func AtomicWrappingAddOrdering[T Integer](a *Atomic[T], v T, _ any) AtomicUpdate
 	return atomicUpdate(a, func(old T) T { return old + v })
 }
 
+// AtomicAddOrdering is Synchronization `Atomic.add(_:ordering:)`; it traps on overflow.
+func AtomicAddOrdering[T Integer](a *Atomic[T], v T, _ any) AtomicUpdate[T] {
+	return atomicUpdate(a, func(old T) T { return Add(old, v) })
+}
+
+// AtomicSubtractOrdering is Synchronization `Atomic.subtract(_:ordering:)`; it traps on overflow.
+func AtomicSubtractOrdering[T Integer](a *Atomic[T], v T, _ any) AtomicUpdate[T] {
+	return atomicUpdate(a, func(old T) T { return Sub(old, v) })
+}
+
 // AtomicBitwiseOrOrdering is Synchronization `Atomic.bitwiseOr(_:ordering:)`.
 func AtomicBitwiseOrOrdering[T Integer](a *Atomic[T], v T, _ any) AtomicUpdate[T] {
 	return atomicUpdate(a, func(old T) T { return old | v })
