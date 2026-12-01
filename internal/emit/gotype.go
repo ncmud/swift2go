@@ -203,7 +203,7 @@ func (m *Module) namedGo(name string, args []*types.Type, generics map[string]st
 		// Go interfaces have no associated types: a protocol's requirements see them as any.
 		return "any"
 	}
-	if strings.HasPrefix(name, m.Name+".") {
+	if strings.HasPrefix(name, m.Name+".") || m.typeKinds[name] != "" {
 		g := m.LocalTypeName(name) + typeArgs(m)
 		if m.typeKinds[name] == "class_decl" {
 			return "*" + g
@@ -211,7 +211,7 @@ func (m *Module) namedGo(name string, args []*types.Type, generics map[string]st
 		return g
 	}
 	for _, d := range m.Deps {
-		if strings.HasPrefix(name, d.Name+".") {
+		if strings.HasPrefix(name, d.Name+".") || d.typeKinds[name] != "" {
 			g := d.LocalTypeName(name) + typeArgs(d)
 			if d.Pkg != m.Pkg {
 				m.importPkg(d)
@@ -423,6 +423,10 @@ func (m *Module) Recv(t *types.Type) string {
 	if strings.HasSuffix(t.Name, ".AllCases") {
 		// CaseIterable.AllCases is an array of the cases here.
 		return "Slice"
+	}
+	if genericParamName.MatchString(t.Name) && strings.HasSuffix(t.Name, ".RawRepresentable.RawValue") {
+		// A type parameter's raw value is held as any, so its members come from the Any runtime.
+		return "Any"
 	}
 	parts := strings.Split(t.Name, ".")
 	last := strings.Map(func(r rune) rune {

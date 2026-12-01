@@ -2067,7 +2067,11 @@ func (e *fileEmitter) setterVar(n ast.Node, info *DeclInfo, self *DeclInfo) {
 		if info.ProtoExt {
 			selfT = e.m.LocalTypeName(info.Owner)
 		}
-		e.w("func %s(self *%s, newValue %s) {\n", name, selfT, vt)
+		if !strings.HasPrefix(selfT, "*") {
+			// A foreign class is already a pointer; a struct's setter takes its address.
+			selfT = "*" + selfT
+		}
+		e.w("func %s(self %s, newValue %s) {\n", name, selfT, vt)
 	default:
 		e.w("func (self *%s%s) %s(newValue %s) {\n", self.GoName, e.selfTypeArgs(self), name, vt)
 	}

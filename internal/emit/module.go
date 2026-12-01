@@ -1012,9 +1012,28 @@ func (m *Module) qualify(owner, name string) string {
 	return owner + "." + name
 }
 
+// ownerIsClass reports whether q names a class declared in this module or a dependency.
+func (m *Module) ownerIsClass(q string) bool {
+	if m.typeKinds[q] == "class_decl" {
+		return true
+	}
+	for _, d := range m.Deps {
+		if d.typeKinds[q] == "class_decl" {
+			return true
+		}
+	}
+	return false
+}
+
 // LocalTypeName maps a qualified Swift type in this module to its Go identifier.
 func (m *Module) LocalTypeName(q string) string {
 	rest := strings.TrimPrefix(q, m.Name+".")
+	if rest == q && m.typeKinds[q] != "" {
+		// A type this module declares in an extension of another module's type: `A.Outer.Inner`.
+		if _, after, ok := strings.Cut(q, "."); ok {
+			rest = after
+		}
+	}
 	return strings.ReplaceAll(rest, ".", "")
 }
 

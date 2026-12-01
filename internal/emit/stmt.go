@@ -1775,7 +1775,13 @@ func (e *fileEmitter) assign(n ast.Node) {
 			if t := e.m.typeOf(base.Type()); t != nil && e.m.isReferenceGo(t, e.m.GoType(t, e.generics)) {
 				recv = e.expr(base)
 			}
-			e.w("%s%s(%s)\n", pfx, subscriptSetterName(info), prefixCommaTail(strings.Join(append([]string{recv}, ss...), ", "), e.owned(src, sinkStore)))
+			val := e.owned(src, sinkStore)
+			if st := e.m.typeOf(src.Type()); val != "nil" && e.subscriptReturnsGenericOptional(dest) && st != nil && st.Kind == types.Optional && len(st.Args) == 1 &&
+				e.m.isReferenceGo(st.Args[0], e.m.GoType(st.Args[0], e.generics)) {
+				// A generic `T?` with T a class is **C; Swift's C? is *C.
+				val = "swiftrt.RefNonNil(" + val + ")"
+			}
+			e.w("%s%s(%s)\n", pfx, subscriptSetterName(info), prefixCommaTail(strings.Join(append([]string{recv}, ss...), ", "), val))
 			return
 		}
 		if s, ok := e.subscriptAssign(dest, src); ok {
@@ -2109,6 +2115,13 @@ func (e *fileEmitter) setterCall(dest ast.Node, value string) (string, bool) {
 		return pfx + name + "(" + value + ")", true
 	case info.ProtoExt || info.OwnerKind == "foreign":
 		recv := "self"
+		if e.m.ownerIsClass(info.Owner) {
+			// A foreign class's setter takes the reference itself, upcast when the base is a subclass.
+			if base != nil {
+				recv = e.expr(base)
+			}
+			return pfx + name + "(" + recv + ", " + value + ")", true
+		}
 		if base != nil {
 			recv = e.lvalue(base)
 		}

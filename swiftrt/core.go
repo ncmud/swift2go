@@ -699,6 +699,14 @@ func classAs[T any](v any) (t T, ok, decided bool) {
 	}
 }
 
+// RefNonNil is the runtime's optional of a class reference (**C) for the emitter's nil-able *C: nil stays nil.
+func RefNonNil[T any](p *T) **T {
+	if p == nil {
+		return nil
+	}
+	return &p
+}
+
 // Ref boxes a struct value for an existential whose methods need a pointer receiver.
 func Ref[T any](v T) *T { return new(v) }
 
