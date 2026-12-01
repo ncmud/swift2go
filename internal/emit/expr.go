@@ -2903,6 +2903,14 @@ func (e *fileEmitter) methodCallForeign(n ast.Node, d ast.Node, base ast.Node, a
 			}
 		}
 	}
+	if d.Str("base_name") == "flatMap" && len(as) == 1 {
+		// A closure returning an optional closure: a Go func is nil-able, so the result is the func itself, not a pointer to it.
+		if rt := e.m.typeOf(n.Type()); rt != nil && rt.Kind == types.Optional && len(rt.Args) == 1 && rt.Args[0].Kind == types.Func {
+			if r := e.m.Recv(e.m.typeOf(base.Type())); r == "Opt" || r == "Ref" {
+				refSuffix = "Ref"
+			}
+		}
+	}
 	if base != nil && base.Kind() == "inout_expr" || d.Str("base_name") == "reduce" {
 		// A mutating library call keeps its arguments in the receiver; reduce(into:) mutates its first.
 		store := sinkStore

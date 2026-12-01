@@ -24,6 +24,26 @@ func OptFlatMap[T, U any](p *T, f func(T) *U) *U {
 	return f(*p)
 }
 
+// OptFlatMapRef is Swift `Optional.flatMap` whose closure returns an optional of a nil-able Go
+// form, such as a closure: the result is that value itself.
+func OptFlatMapRef[T, U any](p *T, f func(T) U) U {
+	if p == nil {
+		var zero U
+		return zero
+	}
+	return f(*p)
+}
+
+// RefFlatMapRef is Swift `Optional.flatMap` on a nil-able optional whose closure returns an optional
+// of a nil-able Go form.
+func RefFlatMapRef[T, U any](p T, f func(T) U) U {
+	if isNil(p) {
+		var zero U
+		return zero
+	}
+	return f(p)
+}
+
 // RefMap is Swift `Optional.map` on an optional whose Go form is itself nil-able: a class
 // reference (a bare pointer), a protocol existential, a closure, or a type parameter.
 func RefMap[T any, U any](p T, f func(T) U) *U {
