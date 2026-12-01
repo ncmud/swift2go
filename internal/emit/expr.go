@@ -72,7 +72,7 @@ func (e *fileEmitter) expr(n ast.Node) string {
 	if e.pinned != nil {
 		out = e.pin(n, out)
 	}
-	if n != nil && n.Kind() == "call_expr" && (!strings.HasPrefix(out, "swiftrt.") || strings.HasPrefix(out, "swiftrt.Copy(")) && e.returnsGenericOptional(n) {
+	if n != nil && (n.Kind() == "call_expr" && e.returnsGenericOptional(n) || n.Kind() == "subscript_expr" && e.subscriptReturnsGenericOptional(n)) && (!strings.HasPrefix(out, "swiftrt.") || strings.HasPrefix(out, "swiftrt.Copy(")) {
 		if t := e.m.typeOf(n.Type()); t != nil && t.Kind == types.Optional && len(t.Args) == 1 && t.Args[0].Kind != types.Optional && e.m.isReferenceGo(t.Args[0], e.m.GoType(t.Args[0], e.generics)) {
 			// A generic `T?` with T a class comes back as **C; Swift's C? is *C.
 			return "swiftrt.Flat(" + out + ")"
@@ -2486,7 +2486,7 @@ func (e *fileEmitter) argStrings(as []arg, foreign bool) ([]string, []arg) {
 		if ft := e.m.typeOf(a.node.Type()); foreign && ft != nil && ft.Kind == types.Func && len(ft.Args) == 1 && ft.Args[0].Kind == types.Tuple && len(ft.Args[0].Args) > 1 {
 			// A closure, or an operator or function reference (`contains(where: ==)`), taking the tuple's
 			// elements as separate parameters.
-			if cl := stripConv(a.node); cl != nil && (cl.Kind() == "closure_expr" && len(cl.Child("params").List("params")) == len(ft.Args[0].Args) || isOperatorRef(cl) && strings.HasPrefix(s, "func(")) {
+			if cl := stripConv(a.node); cl != nil && !strings.HasPrefix(s, "func(f func(") && (cl.Kind() == "closure_expr" && len(cl.Child("params").List("params")) == len(ft.Args[0].Args) || isOperatorRef(cl) && strings.HasPrefix(s, "func(")) {
 				suffix := ""
 				if ft.Result == nil || e.m.GoType(ft.Result, e.generics) == "" {
 					suffix = "V"
@@ -4660,6 +4660,21 @@ func (e *fileEmitter) returnsGenericOptional(call ast.Node) bool {
 	return rt != nil && rt.Kind == types.Optional && len(rt.Args) == 1 && isGenericParam(rt.Args[0])
 }
 
+// subscriptReturnsGenericOptional reports whether a subscript expression reads a subscript declared in
+// source as `subscript<T>(...) -> T?`, which the emitter returns as *T.
+func (e *fileEmitter) subscriptReturnsGenericOptional(n ast.Node) bool {
+	info, _ := e.lookup(n.Child("decl").Str("decl_usr"))
+	if info == nil || info.Node == nil || info.Kind != "subscript_decl" {
+		return false
+	}
+	ft := e.m.typeOf(info.Node.Str("interface_type"))
+	if ft == nil || ft.Kind != types.Func || ft.Result == nil {
+		return false
+	}
+	rt := ft.Result
+	return rt.Kind == types.Optional && len(rt.Args) == 1 && isGenericParam(rt.Args[0])
+}
+
 func isGenericParam(t *types.Type) bool {
 	return t.Kind == types.Generic || t.Kind == types.Named && genericParamName.MatchString(t.Name)
 }
@@ -4737,6 +4752,26 @@ func (e *fileEmitter) paramConversion(n ast.Node) (string, bool) {
 	from, to := e.m.typeOf(sub.Type()), e.m.typeOf(n.Type())
 	if f, ok := e.resultConversion(sub, from, to); ok {
 		return f, true
+	}
+	if from != nil && to != nil && from.Kind == types.Func && to.Kind == types.Func && len(from.Args) > 1 && len(to.Args) == 1 &&
+		to.Args[0].Kind == types.Tuple && len(to.Args[0].Args) == len(from.Args) {
+		// A closure of several parameters passed where one taking a tuple is expected (`{ a, b in }`):
+		// the tuple's fields are its arguments.
+		var ps, fields []string
+		for i, a := range from.Args {
+			ps = append(ps, e.m.GoType(a, e.generics))
+			fields = append(fields, "v.F"+itoa(i))
+		}
+		tg := e.m.GoType(to.Args[0], e.generics)
+		res := ""
+		if from.Result != nil {
+			res = e.m.GoType(from.Result, e.generics)
+		}
+		body := "f(" + strings.Join(fields, ", ") + ")"
+		if res != "" {
+			body = "return " + body
+		}
+		return "func(f func(" + strings.Join(ps, ", ") + ") " + res + ") func(" + tg + ") " + res + " { return func(v " + tg + ") " + res + " { " + body + " } }(" + e.expr(sub) + ")", true
 	}
 	if from == nil || to == nil || from.Kind != types.Func || to.Kind != types.Func || len(from.Args) != 1 || len(to.Args) != 1 {
 		return "", false
