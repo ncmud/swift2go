@@ -92,7 +92,7 @@ func (e *fileEmitter) expr(n ast.Node) string {
 	default:
 		return out
 	}
-	if strings.HasPrefix(out, "swiftrt.OptFlatMap") || strings.HasPrefix(out, "swiftrt.RefFlatMap") {
+	if strings.HasPrefix(out, "swiftrt.OptFlatMap") || (strings.HasPrefix(out, "swiftrt.RefFlatMap") && !strings.HasPrefix(out, "swiftrt.RefFlatMapRef")) {
 		if p := e.optionalExistentialGo(e.m.typeOf(n.Type())); p != "" {
 			// The closure returns an Optional reference where flatMap's result is an Optional existential:
 			// a nil pointer must become a nil interface, not an interface holding a nil pointer.
@@ -2494,6 +2494,11 @@ func (e *fileEmitter) argStrings(as []arg, foreign bool) ([]string, []arg) {
 				s = "swiftrt.Tupled" + itoa(len(ft.Args[0].Args)) + suffix + "(" + s + ")"
 			}
 		}
+		if ft := e.m.typeOf(a.node.Type()); ft != nil && ft.Kind == types.Func && len(ft.Args) == 1 && ft.Args[0] != nil && ft.Args[0].Kind == types.Tuple && len(ft.Args[0].Args) == 0 && strings.HasPrefix(s, "func() ") {
+			// `{ f() }` where a generic parameter is bound to Void (EachHook<Void>.install): the type is `(()) -> Void`,
+			// one Void argument the body doesn't name, which Go spells struct{}.
+			s = "func(_ struct{}) " + strings.TrimPrefix(s, "func() ")
+		}
 		if ft := e.m.typeOf(a.node.Type()); ft != nil && ft.Kind == types.Func && (ft.Result == nil || e.m.GoType(ft.Result, e.generics) == "") {
 			want := ""
 			if i < len(params) {
@@ -2905,7 +2910,7 @@ func (e *fileEmitter) methodCallForeign(n ast.Node, d ast.Node, base ast.Node, a
 	}
 	if d.Str("base_name") == "flatMap" && len(as) == 1 {
 		// A closure returning an optional closure: a Go func is nil-able, so the result is the func itself, not a pointer to it.
-		if rt := e.m.typeOf(n.Type()); rt != nil && rt.Kind == types.Optional && len(rt.Args) == 1 && rt.Args[0].Kind == types.Func {
+		if rt := e.m.typeOf(n.Type()); rt != nil && rt.Kind == types.Optional && len(rt.Args) == 1 && (rt.Args[0].Kind == types.Func || e.nilableClosureResult(rt, as[0].node)) {
 			if r := e.m.Recv(e.m.typeOf(base.Type())); r == "Opt" || r == "Ref" {
 				refSuffix = "Ref"
 			}
@@ -5130,4 +5135,35 @@ func (e *fileEmitter) scalarViewOf(n ast.Node) ast.Node {
 		return nil
 	}
 	return str
+}
+
+// nilableClosureResult reports whether flatMap's closure returns the same nil-able Go form (an existential or
+// class reference) its result has, so the result is the closure's own value, not a pointer to it.
+func (e *fileEmitter) nilableClosureResult(rt *types.Type, closure ast.Node) bool {
+	ft := e.m.typeOf(closure.Type())
+	if ft == nil || ft.Kind != types.Func || ft.Result == nil || ft.Result.Kind != types.Optional || len(ft.Result.Args) != 1 || isGenericParamType(rt.Args[0]) {
+		return false
+	}
+	// Only a conditional body, whose branches are converted one by one: any other body may be a class
+	// reference erased to the existential on its way out, which OptionalExistential handles.
+	els := closure
+	for els != nil && (els.Kind() == "function_conversion_expr" || els.Kind() == "paren_expr") {
+		els = els.Child("sub_expr")
+	}
+	if els == nil || els.Kind() != "closure_expr" {
+		return false
+	}
+	body := els.Child("body").List("elements")
+	if len(body) != 1 {
+		return false
+	}
+	last := body[0]
+	if last.Kind() == "return_stmt" {
+		last = last.Child("result")
+	}
+	if last == nil || (last.Kind() != "ternary_expr" && last.Kind() != "if_expr" && last.Kind() != "switch_expr") {
+		return false
+	}
+	want := e.m.GoType(rt.Args[0], e.generics)
+	return e.m.isReferenceGo(rt.Args[0], want) && e.m.GoType(ft.Result.Args[0], e.generics) == want
 }
