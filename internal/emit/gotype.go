@@ -210,8 +210,17 @@ func (m *Module) namedGo(name string, args []*types.Type, generics map[string]st
 		}
 		return g
 	}
-	for _, d := range m.Deps {
-		if strings.HasPrefix(name, d.Name+".") || d.typeKinds[name] != "" {
+	// A type declared in an extension of another module's type belongs to the extending module, though its
+	// name starts with the extended type's module, so a module that declares it is looked for first.
+	owner := func(d *Module) bool { return d.typeKinds[name] != "" }
+	for pass := 0; pass < 2; pass++ {
+		if pass == 1 {
+			owner = func(d *Module) bool { return strings.HasPrefix(name, d.Name+".") }
+		}
+		for _, d := range m.Deps {
+			if !owner(d) {
+				continue
+			}
 			g := d.LocalTypeName(name) + typeArgs(d)
 			if d.Pkg != m.Pkg {
 				m.importPkg(d)

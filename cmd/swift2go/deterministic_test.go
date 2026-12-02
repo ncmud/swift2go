@@ -57,7 +57,8 @@ let package = Package(
     platforms: [.macOS(.v13)],
     targets: [
         .target(name: "DiffBase", swiftSettings: [.swiftLanguageMode(.v5)]),
-        .target(name: "Cases", dependencies: ["DiffBase"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "DiffExt", dependencies: ["DiffBase"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "Cases", dependencies: ["DiffBase", "DiffExt"], swiftSettings: [.swiftLanguageMode(.v5)]),
     ])
 `)
 	copySwift := func(glob, dir string) {
@@ -76,13 +77,14 @@ let package = Package(
 	}
 	copySwift("*.swift", "Cases")
 	copySwift(filepath.Join("base", "*.swift"), "DiffBase")
+	copySwift(filepath.Join("ext", "*.swift"), "DiffExt")
 	writeSource(t, filepath.Join(pkgDir, "Sources", "Cases", "AppendsToManyArrays.swift"), appendsToManyArrays)
 
 	t.Chdir(root)
 	outDir := filepath.Join("out", "deterministictest")
 	t.Cleanup(func() { _ = os.RemoveAll(outDir) })
 	t.Cleanup(func() { _ = os.RemoveAll(filepath.Join(pkgDir, ".build")) })
-	targets := []string{"DiffBase", "Cases"}
+	targets := []string{"DiffBase", "DiffExt", "Cases"}
 	transpile := func() map[string]string {
 		t.Helper()
 		var err error
