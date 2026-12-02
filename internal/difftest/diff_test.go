@@ -10,7 +10,7 @@
 // the race detector, which reports a race as a trap.
 //
 // testdata/diff/base holds the library DiffBase, which Cases depends on, for cases that use
-// declarations of another package.
+// declarations of another package, and testdata/diff/ext the library DiffExt, which extends DiffBase.
 package difftest
 
 import (
@@ -40,7 +40,8 @@ let package = Package(
     platforms: [.macOS(.v13)],
     targets: [
         .target(name: "DiffBase", swiftSettings: [.swiftLanguageMode(.v5)]),
-        .target(name: "Cases", dependencies: ["DiffBase"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "DiffExt", dependencies: ["DiffBase"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "Cases", dependencies: ["DiffBase", "DiffExt"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(name: "Runner", dependencies: ["Cases"], swiftSettings: [.swiftLanguageMode(.v5)]),
     ])
 `
@@ -76,7 +77,7 @@ func TestDiff(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(gomod, "go.sum"), sum, 0o644))
 	tool := filepath.Join(work, "swift2go")
 	run(t, root, "go", "build", "-o", tool, "./cmd/swift2go")
-	report := run(t, gomod, tool, "-pkg", pkg, "-out", "out", "transpile", "DiffBase", "Cases")
+	report := run(t, gomod, tool, "-pkg", pkg, "-out", "out", "transpile", "DiffBase", "DiffExt", "Cases")
 	if unsupported := regexp.MustCompile(`(?m)^\w+: [1-9]\d* unsupported$`); unsupported.Match(report) {
 		t.Errorf("the cases use constructs swift2go reports as unsupported:\n%s", report)
 	}
@@ -136,7 +137,9 @@ func readSources(t *testing.T, root string) {
 func writeSwiftPackage(t *testing.T, pkg string, sources, names []string) {
 	cases := filepath.Join(pkg, "Sources", "Cases")
 	base := filepath.Join(pkg, "Sources", "DiffBase")
+	ext := filepath.Join(pkg, "Sources", "DiffExt")
 	runner := filepath.Join(pkg, "Sources", "Runner")
+	must(t, os.MkdirAll(ext, 0o755))
 	must(t, os.MkdirAll(cases, 0o755))
 	must(t, os.MkdirAll(base, 0o755))
 	must(t, os.MkdirAll(runner, 0o755))
@@ -152,6 +155,9 @@ func writeSwiftPackage(t *testing.T, pkg string, sources, names []string) {
 	}
 	copyInto(cases, sources)
 	copyInto(base, baseSources)
+	extSources, err := filepath.Glob(filepath.Join(filepath.Dir(sources[0]), "ext", "*.swift"))
+	must(t, err)
+	copyInto(ext, extSources)
 	var main strings.Builder
 	main.WriteString("import Cases\n\nlet all: [String: () -> Void] = [\n")
 	for _, n := range names {
