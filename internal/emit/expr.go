@@ -1531,7 +1531,7 @@ func (e *fileEmitter) lvalue(n ast.Node) string {
 			e.post = append(e.post, path+".Set("+recv+", "+tmp+")")
 			return tmp
 		}
-	case "call_expr", "dot_syntax_call_expr":
+	case "call_expr", "dot_syntax_call_expr", "binary_expr":
 		// Swift only writes through a call result that is a class reference, or through a nonmutating setter of
 		// a value; bind it once so the call runs once.
 		if t := e.m.typeOf(n.Type()); t != nil && t.Kind != types.Optional {
