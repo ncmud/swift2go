@@ -1769,13 +1769,25 @@ func (e *fileEmitter) optionalChain(n ast.Node) string {
 			recv := e.m.Recv(e.m.typeOf(ds.Child("base").Type()))
 			vt := e.m.typeOf(sub.Type())
 			if (recv == "Map" || isFuncDict(recv)) && vt != nil && vt.Kind == types.Optional && len(vt.Args) == 1 && !e.m.isReferenceGo(vt.Args[0], e.m.GoType(vt.Args[0], e.generics)) {
-				if m, ok := e.dictRoot(stripLoads(ds.Child("base")), &pre); ok {
+				var tail []string
+				var late string
+				var rootPre strings.Builder
+				if m, ok := e.dictRoot(stripLoads(ds.Child("base")), &rootPre, &tail, &late); ok {
+					pre.WriteString(rootPre.String())
 					k := e.newTmp("key")
-					fmt.Fprintf(&pre, "%s := %s\n%s := swiftrt.%sGet(%s, %s)\nif %s == nil { %s }\n", k, e.expr(ds.Child("args").List("args")[0].Child("expr")), v, recv, m, k, v, chainReturn)
+					// A setter runs even when the chain stops at a missing key.
+					stop := chainReturn
+					if len(tail) > 0 {
+						stop = strings.Join(tail, "\n") + "\n" + chainReturn
+					}
+					fmt.Fprintf(&pre, "%s := %s\n%s%s := swiftrt.%sGet(%s, %s)\nif %s == nil { %s }\n", k, e.expr(ds.Child("args").List("args")[0].Child("expr")), late, v, recv, m, k, v, stop)
 					if recv == "Map" {
 						fmt.Fprintf(&post, "%s[%s] = *%s\n", m, k, v)
 					} else {
 						fmt.Fprintf(&post, "swiftrt.%sSet(&%s, %s, %s)\n", recv, m, k, v)
+					}
+					for _, t := range tail {
+						post.WriteString(t + "\n")
 					}
 					e.opaque[nodeID(b)] = "(*" + v + ")"
 					continue
@@ -1837,7 +1849,20 @@ func (e *fileEmitter) optionalChain(n ast.Node) string {
 
 // dictRoot renders a dictionary an optional chain writes back into: an assignable path, or a stored
 // property of a class reference, whose reference it binds once into pre.
-func (e *fileEmitter) dictRoot(n ast.Node, pre *strings.Builder) (string, bool) {
+// plainBase reports whether n is a variable or a chain of stored properties of one, which can be evaluated twice.
+func (e *fileEmitter) plainBase(n ast.Node) bool {
+	n = stripLoads(n)
+	switch n.Kind() {
+	case "declref_expr":
+		return true
+	case "member_ref_expr":
+		info, _ := e.lookup(n.Child("decl").Str("decl_usr"))
+		return info != nil && info.Kind == "var_decl" && !info.Computed && e.plainBase(n.Child("base"))
+	}
+	return false
+}
+
+func (e *fileEmitter) dictRoot(n ast.Node, pre *strings.Builder, tail *[]string, late *string) (string, bool) {
 	if e.assignable(n) {
 		return e.lvalue(n), true
 	}
@@ -1845,6 +1870,23 @@ func (e *fileEmitter) dictRoot(n ast.Node, pre *strings.Builder) (string, bool) 
 		return "", false
 	}
 	info, _ := e.lookup(n.Child("decl").Str("decl_usr"))
+	if info != nil && info.Kind == "var_decl" && info.Computed && info.Settable && !info.Static && e.plainBase(n.Child("base")) {
+		// A computed property's getter hands back a copy: mutate a copy, then run the setter once the entry is written back.
+		// The getter runs after the subscript's key is evaluated, as in Swift.
+		saved, savedPost := e.b, e.post
+		e.b, e.post = strings.Builder{}, nil
+		tmp := e.newTmp("wb")
+		fmt.Fprintf(&e.b, "%s := %s\n", tmp, e.expr(n))
+		call, ok := e.setterCall(n, tmp)
+		getter := e.b.String()
+		e.b, e.post = saved, savedPost
+		if ok {
+			*late = getter
+			*tail = append(*tail, call)
+			return tmp, true
+		}
+		return "", false
+	}
 	if info == nil || info.Kind != "var_decl" || info.Computed || info.Static || info.Observed {
 		return "", false
 	}

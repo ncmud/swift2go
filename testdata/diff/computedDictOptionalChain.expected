@@ -1,0 +1,5 @@
+["key", "get", "set"]
+["get", "set", "get", "set"]
+Optional(7) Optional(2) nil
+Optional(5)
+Optional([3, 4]) nil
