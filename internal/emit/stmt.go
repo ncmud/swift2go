@@ -315,6 +315,10 @@ func (e *fileEmitter) stmtUnlabeled(n ast.Node) {
 			e.w("_ = %s\n", s)
 		}
 	case "yield_stmt":
+		if ys := n.List("yields"); len(ys) == 1 && ys[0].Kind() == "inout_expr" && e.inModify {
+			e.w("%s = newValue\n", e.lvalue(ys[0].Child("sub_expr")))
+			break
+		}
 		e.w("%s\n", e.m.Unsup("stmt:yield", e.where, ""))
 	default:
 		if strings.HasSuffix(n.Kind(), "_expr") {
