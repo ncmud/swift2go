@@ -52,6 +52,7 @@ type fileEmitter struct {
 	unitValueFirst bool
 	typedErasure   map[uintptr]bool // erasures converted to the interface explicitly, for Go's type inference
 	initRet        string           // what `return` yields inside an init: "self", "&self", or "true" in a class initializer body
+	inModify       bool             // emitting a `_modify` body as a setter, where `yield &x` assigns newValue to x
 	initFail       string           // what `return nil` yields inside a failable init
 	initOwner      string           // the class whose initializer body is being emitted
 	resultType     string
@@ -2039,9 +2040,12 @@ func (e *fileEmitter) weakVar(n ast.Node, info, self *DeclInfo) {
 
 // setterVar emits SetX for a computed property's setter or a stored property's observers.
 func (e *fileEmitter) setterVar(n ast.Node, info *DeclInfo, self *DeclInfo) {
-	var set, will, did ast.Node
+	var set, will, did, modify ast.Node
+	isModify := false
 	for _, a := range n.List("accessors") {
 		switch {
+		case a.Bool("_modify"):
+			modify = a
 		case a.Bool("set"):
 			set = a
 		case a.Bool("willSet"):
@@ -2049,6 +2053,11 @@ func (e *fileEmitter) setterVar(n ast.Node, info *DeclInfo, self *DeclInfo) {
 		case a.Bool("didSet"):
 			did = a
 		}
+	}
+	if modify != nil && !modify.Bool("implicit") && (set == nil || set.Bool("implicit")) {
+		// A `_modify` coroutine is a setter that yields the storage to be assigned: `yield &x` becomes
+		// an assignment of the new value to x, and the code after the yield runs after it.
+		set, isModify = modify, true
 	}
 	if set != nil && set.Bool("implicit") && (will != nil || did != nil) {
 		// The synthesized setter of an observed property calls its observers; emit them directly.
@@ -2085,6 +2094,8 @@ func (e *fileEmitter) setterVar(n ast.Node, info *DeclInfo, self *DeclInfo) {
 		return fallback
 	}
 	if set != nil {
+		e.inModify = isModify
+		defer func() { e.inModify = false }()
 		if p := accessorParam(set, "newValue"); p != "newValue" {
 			e.w("%s := newValue\n_ = %s\n", p, p)
 		}

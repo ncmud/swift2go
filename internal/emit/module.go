@@ -816,7 +816,7 @@ func (m *Module) index(items []ast.Node, owner, ownerKind string) {
 			if n.Kind() == "var_decl" {
 				impl := n.Str("readImpl")
 				info.Computed = impl != "" && impl != "stored"
-				info.Settable = info.Computed && n.Str("writeImpl") == "setter"
+				info.Settable = info.Computed && (n.Str("writeImpl") == "setter" || hasModifyBody(n))
 				info.Observed = n.Str("writeImpl") == "stored_with_observers"
 				if owner != "" && !info.Static && !info.Computed && !info.Observed && strings.HasPrefix(m.demangle(n.Str("interface_type")), "weak ") {
 					info.Weak, info.Computed, info.Settable = true, true, true
@@ -2262,4 +2262,17 @@ func (m *Module) setOpaque(sym, text string) {
 		m.opaqueSpelled = map[string]string{}
 	}
 	m.opaqueSpelled[orig] = text
+}
+
+// hasModifyBody reports whether a var_decl declares a `_modify` accessor, written out, that is its way of being written.
+func hasModifyBody(n ast.Node) bool {
+	if n.Str("writeImpl") != "modify_coroutine" || n.Bool("lazy") {
+		return false
+	}
+	for _, a := range n.List("accessors") {
+		if a.Bool("_modify") && !a.Bool("implicit") {
+			return true
+		}
+	}
+	return false
 }
