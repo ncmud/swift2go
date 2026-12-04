@@ -1870,7 +1870,26 @@ func (e *fileEmitter) dictRoot(n ast.Node, pre *strings.Builder, tail *[]string,
 		return "", false
 	}
 	info, _ := e.lookup(n.Child("decl").Str("decl_usr"))
-	if info != nil && info.Kind == "var_decl" && info.Computed && info.Settable && !info.Static && e.plainBase(n.Child("base")) {
+	if info != nil && info.Kind == "var_decl" && info.Computed && info.Settable && !info.Static {
+		base := stripLoads(n.Child("base"))
+		if !e.plainBase(base) {
+			// Swift evaluates a class reference base once for the getter and the setter: bind it first.
+			bt := e.m.typeOf(base.Type())
+			if bt == nil || bt.Kind == types.Optional {
+				return "", false
+			}
+			if gt := e.m.GoType(bt, e.generics); !strings.HasPrefix(gt, "*") || !e.m.isReferenceGo(bt, gt) {
+				return "", false
+			}
+			ref := e.newTmp("ref")
+			fmt.Fprintf(pre, "%s := %s\n", ref, e.expr(base))
+			key, lvKey := nodeKey(base), fmt.Sprintf("%p", base)
+			if e.exprSubst == nil {
+				e.exprSubst = map[uintptr]string{}
+			}
+			e.exprSubst[key], e.lvSubst[lvKey] = ref, ref
+			defer func() { delete(e.exprSubst, key); delete(e.lvSubst, lvKey) }()
+		}
 		// A computed property's getter hands back a copy: mutate a copy, then run the setter once the entry is written back.
 		// The getter runs after the subscript's key is evaluated, as in Swift.
 		saved, savedPost := e.b, e.post
