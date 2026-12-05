@@ -106,6 +106,12 @@ func (m *Module) mappedName(name string) bool {
 	return false
 }
 
+// stdlibRuntimeNames are runtime functions for a standard-library member that a mapped package also exports
+// under the name a declaration of its own gets (GRDB's `ClosedRange.contains(_:)` is `ClosedRangeContains`).
+// A call of the mapped declaration is emitted against the package directly, so the runtime's function keeps
+// its references.
+var stdlibRuntimeNames = map[string]bool{"ClosedRangeContains": true}
+
 var runtimeRef = regexp.MustCompile(`\bswiftrt\.([A-Za-z_][A-Za-z0-9_]*)`)
 
 // applyMappings points runtime references that a mapped package exports at that package, and returns the
@@ -122,6 +128,9 @@ func (m *Module) applyMappings(src string) (string, []string) {
 	}
 	src = runtimeRef.ReplaceAllStringFunc(src, func(ref string) string {
 		name := ref[len("swiftrt."):]
+		if stdlibRuntimeNames[name] {
+			return ref
+		}
 		for _, mp := range m.Mappings {
 			if mp.Exports[name] {
 				return aliasOf[mp.ImportPath] + "." + name

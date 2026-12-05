@@ -103,3 +103,11 @@ func TestOwnGenericParams(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyMappingsKeepsStdlibRuntimeNames(t *testing.T) {
+	m := &Module{Mappings: []Mapping{{Module: "GRDB", ImportPath: "example.com/grdb", Exports: map[string]bool{"ClosedRangeContains": true}}}}
+	src := "x := swiftrt.ClosedRangeContains(r, 3)\n"
+	if got, imports := m.applyMappings(src); got != src || len(imports) != 0 {
+		t.Errorf("got %q, %v", got, imports)
+	}
+}
