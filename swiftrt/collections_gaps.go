@@ -209,7 +209,7 @@ func SliceInitReversedCollection[S ~[]T, T any](xs []T) S { return S(slices.Clon
 func SliceInitRange[S ~[]int](r Range[int]) S { return S(rangeInts(r.Lo, r.Hi)) }
 
 // SliceInitAny is `Array(sequence)`.
-func SliceInitAny[S ~[]T, T any](xs []T) S { return S(slices.Clone(xs)) }
+func SliceInitAny[S ~[]T, T any](xs any) S { return S(slices.Clone(Iterate[T](xs))) }
 
 // SliceInitLazyMapSequence is `Array(xs.lazy.map(...))`.
 func SliceInitLazyMapSequence[S ~[]T, T any](xs []T) S { return S(slices.Clone(xs)) }

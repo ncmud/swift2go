@@ -122,7 +122,7 @@ func UnsafeRawBufferPointerBaseAddress(p any) any {
 func SliceInitData[S ~[]uint8](d []byte) S { return S(slices.Clone(d)) }
 
 // SetInitAny is `Set(_:)` over a sequence the runtime holds as a slice.
-func SetInitAny[S ~map[T]struct{}, T comparable](xs []T) S { return SetInitSlice[S](xs) }
+func SetInitAny[S ~map[T]struct{}, T comparable](xs any) S { return SetInitSlice[S](Iterate[T](xs)) }
 
 // SetInitLazyFilterSequence is `Set(_:)` over a lazy filter.
 func SetInitLazyFilterSequence[S ~map[T]struct{}, T comparable](xs []T) S { return SetInitSlice[S](xs) }
