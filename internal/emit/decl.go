@@ -1053,6 +1053,9 @@ func (e *fileEmitter) payloadEnum(n ast.Node, info *DeclInfo, cases []ast.Node) 
 			e.w("func (self %s%s) Description() string { return %s%s(self) }\n\n", ci.GoName, use, describe, use)
 		}
 	}
+	if decl == "" && e.m.synthesizesLess(n, q) {
+		e.synthesizedLess(info, cases)
+	}
 	if decl == "" && e.synthesizesCodable(n) {
 		var cs []string
 		for _, c := range cases {
@@ -1068,6 +1071,68 @@ func (e *fileEmitter) payloadEnum(n ast.Node, info *DeclInfo, cases []ast.Node) 
 			cs = append(cs, "swiftrt.CaseOf["+ci.GoName+"]("+strings.Join(parts, ", ")+")")
 		}
 		e.w("func init() {\nswiftrt.RegisterPayloadEnum[%s](\n%s,\n)\n}\n\n", info.GoName, strings.Join(cs, ",\n"))
+	}
+}
+
+// synthesizesLess reports whether payload enum n (of qualified name q) is Comparable through the `<` Swift
+// synthesizes: it declares the conformance and no `<` of its own.
+func (m *Module) synthesizesLess(n ast.Node, q string) bool {
+	conforms := false
+	for _, c := range n.Child("inherits").List("conformances") {
+		if m.demangle(c.Str("protocol")) == "Swift.Comparable" {
+			conforms = true
+		}
+	}
+	if !conforms || len(m.TypeParams(q)) > 0 {
+		return false
+	}
+	for _, d := range m.sortedDecls() {
+		if d.Kind == "func_decl" && d.Owner == q && d.Node != nil && d.Node.Name() == "<" {
+			return false
+		}
+	}
+	return true
+}
+
+// synthesizedLess writes the `<` Swift synthesizes for a payload enum: cases order as declared, and the
+// payloads of one case compare lexicographically. Each case also gets a SwiftLess method, which
+// swiftrt.Less calls for a type parameter that is only Comparable.
+func (e *fileEmitter) synthesizedLess(info *DeclInfo, cases []ast.Node) {
+	var rank, body strings.Builder
+	for i, c := range cases {
+		ci := e.info(c)
+		fmt.Fprintf(&rank, "	case %s:\n\t\treturn %d\n", ci.GoName, i)
+		ps := c.Child("params").List("params")
+		if len(ps) == 0 {
+			continue
+		}
+		fmt.Fprintf(&body, "	case %s:\n\t\ta, b := a, b.(%s)\n", ci.GoName, ci.GoName)
+		for i, p := range ps {
+			t := e.m.typeOf(p.Str("interface_type"))
+			x, y := "a.F"+itoa(i), "b.F"+itoa(i)
+			lt, ok := e.elementCompare(t, "<", x, y)
+			if !ok {
+				e.m.Unsup("enum-less:"+e.m.Recv(t), e.where, "")
+				return
+			}
+			if i == len(ps)-1 {
+				fmt.Fprintf(&body, "\t\treturn %s\n", lt)
+				break
+			}
+			ne, ok := e.elementCompare(t, "!=", x, y)
+			if !ok {
+				e.m.Unsup("enum-less:"+e.m.Recv(t), e.where, "")
+				return
+			}
+			fmt.Fprintf(&body, "\t\tif %s {\n\t\t\treturn %s\n\t\t}\n", ne, lt)
+		}
+	}
+	name := info.GoName + "OpLt"
+	e.w("// %s is the `<` Swift synthesizes for %s.\nfunc %s(a, b %s) bool {\n\trank := func(v %s) int {\n\t\tswitch v.(type) {\n%s\t\t}\n\t\treturn -1\n\t}\n", name, info.GoName, name, info.GoName, info.GoName, rank.String())
+	e.w("\tif ra, rb := rank(a), rank(b); ra != rb {\n\t\treturn ra < rb\n\t}\n\tswitch a := a.(type) {\n%s\t}\n\treturn false\n}\n\n", body.String())
+	for _, c := range cases {
+		ci := e.info(c)
+		e.w("// SwiftLess is %s's synthesized <.\nfunc (self %s) SwiftLess(other any) bool {\n\to, ok := other.(%s)\n\treturn ok && %s(self, o)\n}\n\n", ci.GoName, ci.GoName, info.GoName, name)
 	}
 }
 
@@ -1265,7 +1330,14 @@ func (e *fileEmitter) retroactiveConformances(n ast.Node, q string) {
 			// Types are written from inside the dependency's package.
 			local := func(t string) string { return strings.ReplaceAll(t, dep.Pkg+".", "") }
 			sig := local(params + " " + res)
-			if regexp.MustCompile(`\b[a-z]\w*\.`).MatchString(strings.ReplaceAll(sig, "swiftrt.", "")) || e.m.namesLocalType(sig) {
+			// A type of a package the dependency itself imports can be named there; the file imports it.
+			foreign := strings.ReplaceAll(sig, "swiftrt.", "")
+			for _, d := range dep.Deps {
+				if d.ImportPath != "" {
+					foreign = strings.ReplaceAll(foreign, d.Pkg+".", "")
+				}
+			}
+			if regexp.MustCompile(`\b[a-z]\w*\.`).MatchString(foreign) || e.m.namesLocalType(sig) {
 				e.m.Unsup("retroactive-conformance-type:"+name, e.where, "")
 				continue
 			}
