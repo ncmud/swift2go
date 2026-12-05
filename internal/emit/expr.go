@@ -4588,6 +4588,14 @@ func (e *fileEmitter) operatorFunc(t *types.Type, op string) string {
 				}
 				return d.GoName
 			}
+			// A Comparable payload enum without a `<` of its own has the one emitted for it.
+			if op == "<" && d.Kind == "enum_decl" && d.Node != nil && mod.typeQName(d) == t.Name && mod.IsPayloadEnum(t.Name) && mod.synthesizesLess(d.Node, t.Name) {
+				if mod.Pkg != e.m.Pkg {
+					e.m.importPkg(mod)
+					return mod.Pkg + "." + d.GoName + "OpLt"
+				}
+				return d.GoName + "OpLt"
+			}
 		}
 	}
 	return ""

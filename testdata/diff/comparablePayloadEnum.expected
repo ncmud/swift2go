@@ -1,0 +1,5 @@
+none integer(-1) integer(3) string("a") string("b") other("a") other("z") pair(1, "a") pair(1, "b")
+true false true
+true true true
+[2, 3, 1]
+pair(1, "b") none
