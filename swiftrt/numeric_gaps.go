@@ -271,3 +271,20 @@ const FloatLeastNonzeroMagnitude = math.SmallestNonzeroFloat64
 
 // IntDescription is Swift `BinaryInteger.description`: the value in decimal.
 func IntDescription[T Integer](v T) string { return fmt.Sprintf("%d", v) }
+
+// ExpFloat is Foundation `exp(Double)` on macOS.
+func ExpFloat(x float64) float64 { return math.Exp(x) }
+
+// SinFloat is Foundation `sin(Double)` on macOS.
+func SinFloat(x float64) float64 { return math.Sin(x) }
+
+// CFExp is C `exp`.
+func CFExp(x float64) float64 { return math.Exp(x) }
+
+// CFSin is C `sin`.
+func CFSin(x float64) float64 { return math.Sin(x) }
+
+// FloatTruncatingRemainderDividingBy is `x.truncatingRemainder(dividingBy:)`: the C `fmod`.
+func FloatTruncatingRemainderDividingBy[F ~float32 | ~float64](x, y F) F {
+	return F(math.Mod(float64(x), float64(y)))
+}
