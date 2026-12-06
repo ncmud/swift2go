@@ -2671,6 +2671,14 @@ func (e *fileEmitter) call(n ast.Node) string {
 			for i, a := range kept {
 				if r := e.m.Recv(e.m.typeOf(a.node.Type())); i < len(ss) && (r == "String" || r == "Substring") {
 					ss[i] = "swiftrt.Iterate[swiftrt.Character](" + ss[i] + ")"
+				} else if i < len(ss) {
+					// An integer Range or ClosedRange, such as `made.indices`, zips as its elements.
+					gt := e.m.GoType(e.m.typeOf(a.node.Type()), e.generics)
+					for _, pre := range []string{"swiftrt.Range[", "swiftrt.ClosedRange["} {
+						if strings.HasPrefix(gt, pre) && strings.HasSuffix(gt, "]") {
+							ss[i] = "swiftrt.Iterate[" + gt[len(pre):len(gt)-1] + "](" + ss[i] + ")"
+						}
+					}
 				}
 			}
 		}
