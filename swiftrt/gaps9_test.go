@@ -398,3 +398,18 @@ func TestRegexReplacingMatchesInRange(t *testing.T) {
 		t.Error("a range past the end did not trap")
 	}
 }
+
+func TestNSRegularExpressionRangeDefaults(t *testing.T) {
+	re := NSRegularExpressionInitPattern("[0-9]+")
+	s := "a1 b22 c333"
+	whole := Range[int]{Lo: 0, Hi: 11}
+	if got := NSRegularExpressionNumberOfMatchesInRange(re, s, whole); got != 3 {
+		t.Errorf("NumberOfMatches = %d, want 3", got)
+	}
+	if got, want := NSRegularExpressionStringByReplacingMatchesInRangeWithTemplate(re, s, whole, "#"), "a# b# c#"; got != want {
+		t.Errorf("replaced = %q, want %q", got, want)
+	}
+	if got := CharacterUtf8("é"); len(got) != 2 {
+		t.Errorf("CharacterUtf8 = %v", got)
+	}
+}

@@ -416,3 +416,16 @@ func IntUtf16OffsetIn(i int, s string) int {
 	}
 	return utf16Offset(s, i)
 }
+
+// NSRegularExpressionNumberOfMatchesInRange is Foundation `NSRegularExpression.numberOfMatches(in:range:)`
+// with no options: how many matches lie inside the UTF-16 range r of s, counted as
+// NSRegularExpressionMatchesInRange does.
+func NSRegularExpressionNumberOfMatchesInRange(re *Regex, s string, r Range[int]) int {
+	return len(NSRegularExpressionMatchesInRange(re, s, r))
+}
+
+// NSRegularExpressionStringByReplacingMatchesInRangeWithTemplate is Foundation
+// `NSRegularExpression.stringByReplacingMatches(in:range:withTemplate:)` with no options.
+func NSRegularExpressionStringByReplacingMatchesInRangeWithTemplate(re *Regex, s string, r Range[int], template string) string {
+	return NSRegularExpressionStringByReplacingMatchesInOptionsRangeWithTemplate(re, s, MatchingOptions{}, r, template)
+}
