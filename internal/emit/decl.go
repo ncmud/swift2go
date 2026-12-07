@@ -1113,7 +1113,7 @@ func (e *fileEmitter) payloadEnumRequirements(n ast.Node, q string) []payloadEnu
 				if r.Kind() != "func_decl" || r.Bool("static") || len(r.Child("generic_signature").Strings("generic_params")) > 1 {
 					continue
 				}
-				impl, req := impls[funcSignatureKey(r)], e.info(r)
+				impl, req := impls[funcSignatureKey(r)], pm.decls[declKey(r)]
 				if impl == nil || req == nil || done[req.GoName+funcSignatureKey(r)] {
 					continue
 				}
