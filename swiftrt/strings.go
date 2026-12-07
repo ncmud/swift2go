@@ -400,3 +400,6 @@ func StringFilter(s string, f func(Character) bool) string {
 
 // StringAppending is Foundation `String.appending(_:)`.
 func StringAppending(s, t string) string { return s + t }
+
+// CharacterUtf8 is Character.utf8.
+func CharacterUtf8(c Character) []byte { return []byte(c) }

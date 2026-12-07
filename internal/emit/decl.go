@@ -1025,7 +1025,12 @@ func (e *fileEmitter) payloadEnum(n ast.Node, info *DeclInfo, cases []ast.Node) 
 	g := e.typeGenerics(q)
 	// A generic enum's marker takes the type's parameters, so Go infers them from an argument of the enum's type.
 	marker := strings.Trim(use, "[]")
-	e.w("type %s%s interface{ is%s(%s) }\n\n", info.GoName, decl, info.GoName, marker)
+	forwards := e.payloadEnumRequirements(n, q)
+	e.w("type %s%s interface {\nis%s(%s)\n", info.GoName, decl, info.GoName, marker)
+	for _, f := range forwards {
+		e.w("%s(%s) %s\n", f.method, f.params, f.res)
+	}
+	e.w("}\n\n")
 	describe := ""
 	for _, d := range e.m.sortedDecls() {
 		if d.Owner == q && d.Kind == "var_decl" && !d.Static && d.OnPayloadEnum && d.Node.Name() == "description" {
@@ -1049,6 +1054,13 @@ func (e *fileEmitter) payloadEnum(n ast.Node, info *DeclInfo, cases []ast.Node) 
 		}
 		e.w("func (%s%s) SwiftCase() (string, []string) { return %q, %s }\n\n", ci.GoName, use, c.Name(), ls)
 		e.w("func (%s%s) SwiftTypeName() string { return %q }\n\n", ci.GoName, use, q)
+		for _, f := range forwards {
+			ret := "return "
+			if f.res == "" {
+				ret = ""
+			}
+			e.w("func (self %s) %s(%s) %s {\n%s%s(self%s)\n}\n\n", ci.GoName, f.method, f.params, f.res, ret, f.impl, prefixComma(f.args))
+		}
 		if describe != "" {
 			e.w("func (self %s%s) Description() string { return %s%s(self) }\n\n", ci.GoName, use, describe, use)
 		}
@@ -1072,6 +1084,46 @@ func (e *fileEmitter) payloadEnum(n ast.Node, info *DeclInfo, cases []ast.Node) 
 		}
 		e.w("func init() {\nswiftrt.RegisterPayloadEnum[%s](\n%s,\n)\n}\n\n", info.GoName, strings.Join(cs, ",\n"))
 	}
+}
+
+// payloadEnumForward is a protocol requirement that a payload enum implements with a free function.
+type payloadEnumForward struct {
+	method, params, args, res, impl string
+}
+
+// payloadEnumRequirements lists the protocol requirements a payload enum implements itself. The
+// implementations are free functions, since the enum is a Go interface; each case forwards to its
+// function, and the enum's interface lists the methods, for the enum to satisfy the protocol.
+func (e *fileEmitter) payloadEnumRequirements(n ast.Node, q string) []payloadEnumForward {
+	impls := map[string]*DeclInfo{}
+	for _, mem := range e.m.membersOf(q) {
+		if mem.Kind == "func_decl" && !mem.Static && !mem.Mutating && !mem.ProtoExt && mem.Node != nil {
+			impls[funcSignatureKey(mem.Node)] = mem
+		}
+	}
+	if len(impls) == 0 || len(e.m.TypeParams(q)) > 0 {
+		return nil
+	}
+	var out []payloadEnumForward
+	done := map[string]bool{}
+	for _, c := range n.Child("inherits").List("conformances") {
+		proto := e.m.demangle(c.Str("protocol"))
+		for _, pm := range append([]*Module{e.m}, e.m.Deps...) {
+			for _, r := range pm.protoReqs[proto] {
+				if r.Kind() != "func_decl" || r.Bool("static") || len(r.Child("generic_signature").Strings("generic_params")) > 1 {
+					continue
+				}
+				impl, req := impls[funcSignatureKey(r)], e.info(r)
+				if impl == nil || req == nil || done[req.GoName+funcSignatureKey(r)] {
+					continue
+				}
+				done[req.GoName+funcSignatureKey(r)] = true
+				params, args := e.paramList(r)
+				out = append(out, payloadEnumForward{req.GoName, params, args, e.resultGo(r), impl.GoName})
+			}
+		}
+	}
+	return out
 }
 
 // synthesizesLess reports whether payload enum n (of qualified name q) is Comparable through the `<` Swift
