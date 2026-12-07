@@ -29,3 +29,27 @@ func TestApp(t *testing.T) {
 	}
 	goTest(t, filepath.Join(out, "app"))
 }
+
+// TestForeignProtocolPayloadEnum checks that a payload enum conforming to another module's protocol gets the
+// protocol's methods, though the enum implements them with overloaded free functions.
+func TestForeignProtocolPayloadEnum(t *testing.T) {
+	out := transpileFixture(t, "foreignprotoenum", "Lib", "App")
+	test := `package app
+
+import "testing"
+
+func TestApp(t *testing.T) {
+	got := App()
+	want := []string{"ABC", "*abc*", "abc"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("App() = %q, want %q", got, want)
+		}
+	}
+}
+`
+	if err := os.WriteFile(filepath.Join(out, "app", "app_test.go"), []byte(test), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	goTest(t, filepath.Join(out, "app"))
+}
