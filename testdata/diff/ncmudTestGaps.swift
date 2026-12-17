@@ -30,7 +30,12 @@ public func ncmudTestGaps() {
     let file = URL(fileURLWithPath: "/srv/game/Tests/Kit/Case.swift").deletingLastPathComponent()
         .appendingPathComponent("../../Sources/Data").standardized
     print(file.path)
-    print(URL(string: "https://example.com/a/./b/../c")!.standardized.absoluteString)
+    for raw in ["https://example.com/a/./b/../c", "https://example.com/a/b%2Fc/../d", "https://example.com/a/b/..",
+                "https://example.com/a/b/../", "https://example.com/a//b/./c/", "https://example.com/a/%2E%2E/b",
+                "https://example.com/../a", "https://example.com/a/b?x=/../y#f", "file:///srv/a/b/../c/",
+                "file:///srv/a//b/./c", "file:///srv/a%2Fb/../c", "file:///srv/a/b%2F../c"] {
+        print(raw, URL(string: raw)!.standardized.absoluteString)
+    }
 
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
