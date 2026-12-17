@@ -187,6 +187,9 @@ func DecimalInitInt[T Integer](v T) Decimal {
 	return d.compact()
 }
 
+// SwiftLess is `Decimal`'s `<`, for Less on a type parameter that is only Comparable.
+func (d Decimal) SwiftLess(other any) bool { return DecimalLess(d, other.(Decimal)) } //nolint:forcetypeassert // Less passes two of one type
+
 // DecimalLess is Foundation `Decimal <`. NaN compares less than every number.
 func DecimalLess(a, b Decimal) bool {
 	if a.nan || b.nan {
