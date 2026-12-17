@@ -6,6 +6,7 @@ import (
 	"hash/maphash"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -469,6 +470,11 @@ var CharacterSetPunctuationCharacters CharacterSet = func(r rune) bool { return 
 // CharacterSetInitCharactersIn is Foundation `CharacterSet(charactersIn:)`.
 func CharacterSetInitCharactersIn(s string) CharacterSet {
 	return func(r rune) bool { return strings.ContainsRune(s, r) }
+}
+
+// CharacterSetOf is a CharacterSet array literal, `["\r", "\n"]`: the set of the scalars listed.
+func CharacterSetOf(scalars ...rune) CharacterSet {
+	return func(r rune) bool { return slices.Contains(scalars, r) }
 }
 
 // CharacterSetContains is Foundation `CharacterSet.contains`.

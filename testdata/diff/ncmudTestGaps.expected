@@ -1,0 +1,11 @@
+["refused: no", "timed out"]
+["3", "4"]
+[["x-", ""], ["x-a-b"]]
+[true, false]
+["first", "second", "", "third"]
+x
+/srv/game/Sources/Data
+https://example.com/a/c
+1793608200.0
+0 3600
+9400 9400 ["gate", "hall"] suite

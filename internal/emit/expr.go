@@ -424,6 +424,10 @@ func (e *fileEmitter) exprRaw(n ast.Node) string {
 			// The runtime models String.CompareOptions as the bit mask NSString's options are.
 			return "(" + strings.Join(append([]string{gt + "(0)"}, parts...), " | ") + ")"
 		}
+		if gt == "swiftrt.CharacterSet" {
+			// The runtime's CharacterSet is a predicate on scalars.
+			return "swiftrt.CharacterSetOf(" + strings.Join(parts, ", ") + ")"
+		}
 		if after, ok := strings.CutPrefix(gt, "swiftrt.HSet["); ok {
 			return "swiftrt.HSetOf[" + strings.TrimSuffix(after, "]") + "](" + strings.Join(parts, ", ") + ")"
 		}
@@ -2823,6 +2827,10 @@ func (e *fileEmitter) methodCall(n ast.Node, d ast.Node, base ast.Node, as []arg
 					}
 				}
 			}
+			if info.Owner == "Swift.StringProtocol" && base != nil && e.m.Recv(e.m.typeOf(base.Type())) == "Substring" {
+				// An extension of StringProtocol takes self as a Go string, as it does its StringProtocol parameters.
+				recv = e.stringish(base)
+			}
 			targs := e.assocTypeArgs(info, d)
 			if !info.ProtoExt {
 				targs = e.uninferableTypeArgs(info, d)
@@ -2882,6 +2890,7 @@ func (e *fileEmitter) methodCallForeign(n ast.Node, d ast.Node, base ast.Node, a
 	usr := d.Str("decl_usr")
 	dem := e.m.demangle(usr)
 	sig := parseDeclSig(dem)
+	as = implicitLabels(n, as, sig)
 	if mp := e.m.mappedDecl(usr); mp != nil {
 		if base == nil || base.Kind() == "type_expr" || e.m.typeOf(base.Type()).Kind == types.Meta {
 			return e.mappedCallExpr(mp, d, "", as, true, false)
@@ -3282,6 +3291,7 @@ func (e *fileEmitter) ctorCall(n ast.Node, d ast.Node, as []arg) string {
 		}
 	}
 	sig := parseDeclSig(e.m.demangle(usr))
+	as = implicitLabels(n, as, sig)
 	if sig.owner == "Swift.Result" && len(as) == 1 && as[0].label == "catching" {
 		// `Result(catching:)`: the body's result is the Success type parameter, Void as often as not.
 		e.unitCallee = true
@@ -3372,6 +3382,28 @@ func (e *fileEmitter) ctorCall(n ast.Node, d ast.Node, as []arg) string {
 		return "swiftrt." + recv + "Init" + suffix + "[" + gt + "](" + strings.Join(ss, ", ") + ")"
 	}
 	return "swiftrt." + recv + "Init" + suffix + e.m.mappedTypeArgs(e.m.typeOf(n.Type()), e.generics) + "(" + strings.Join(ss, ", ") + ")"
+}
+
+// implicitLabels gives the arguments of an implicit call the labels of the declaration it calls. The call
+// inside the closure Swift makes of an unapplied reference such as `String.init(describing:)` passes its
+// arguments unlabeled, and the runtime function it names is chosen by the labels.
+func implicitLabels(n ast.Node, as []arg, sig declSig) []arg {
+	if !n.Implicit() || len(as) != len(sig.params) {
+		return as
+	}
+	var out []arg
+	for i, a := range as {
+		if a.label == "" && sig.params[i].label != "" && sig.params[i].label != "_" {
+			if out == nil {
+				out = slices.Clone(as)
+			}
+			out[i].label = sig.params[i].label
+		}
+	}
+	if out == nil {
+		return as
+	}
+	return out
 }
 
 // suffix disambiguates stdlib overloads: labels, plus the argument kind where the parameter is concrete.

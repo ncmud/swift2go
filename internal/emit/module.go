@@ -711,7 +711,7 @@ func (m *Module) typeOf(mangled string) *types.Type {
 }
 
 func (m *Module) index(items []ast.Node, owner, ownerKind string) {
-	for _, n := range items {
+	for i, n := range items {
 		if isMacroName(n.Name()) {
 			continue
 		}
@@ -850,8 +850,12 @@ func (m *Module) index(items []ast.Node, owner, ownerKind string) {
 					continue
 				}
 				if name := patternName(e.Child("pattern")); name != "" {
-					m.pendingInit(owner, name, init)
-					if !isLiteralInit(init) {
+					// A static and an instance property can share a name: each keeps to its own table.
+					static := boundStatic(items[i+1:], name)
+					if !static {
+						m.pendingInit(owner, name, init)
+					}
+					if !isLiteralInit(init) && (static || owner == "") {
 						m.lazyInits[owner+"|"+name] = true
 					}
 				}
@@ -951,6 +955,17 @@ func (m *Module) indexLocalTypes(body ast.Node) {
 		}
 	}
 	visit(body)
+}
+
+// boundStatic reports whether the property named name that a pattern binding declares is static: the first
+// var_decl of that name among the declarations that follow the binding, which list its variables after it.
+func boundStatic(after []ast.Node, name string) bool {
+	for _, n := range after {
+		if n.Kind() == "var_decl" && n.Name() == name {
+			return n.Bool("static")
+		}
+	}
+	return false
 }
 
 // pendingInit records an initializer by owner+name; resolved to a usr after indexing.
