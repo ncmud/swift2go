@@ -1,6 +1,8 @@
 ["refused: no", "timed out"]
 ["3", "4"]
 [["x-", ""], ["x-a-b"]]
+[2.0, 5.0] [nil, Optional(7)]
+true
 [true, false]
 ["first", "second", "", "third"]
 x

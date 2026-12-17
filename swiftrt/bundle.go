@@ -43,6 +43,9 @@ func NSBundleOptInitURL(u URL) *Bundle {
 	return &Bundle{path}
 }
 
+// NSBundleOptInitUrl is `Bundle(url:)` by its label, as the unapplied reference `Bundle.init(url:)` names it.
+func NSBundleOptInitUrl(u URL) *Bundle { return NSBundleOptInitURL(u) }
+
 // NSBundleBundleURL is Foundation `Bundle.bundleURL`: the bundle directory's file URL.
 func NSBundleBundleURL(b Bundle) URL { return directoryURL(b.Path) }
 

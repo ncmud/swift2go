@@ -3384,11 +3384,12 @@ func (e *fileEmitter) ctorCall(n ast.Node, d ast.Node, as []arg) string {
 	return "swiftrt." + recv + "Init" + suffix + e.m.mappedTypeArgs(e.m.typeOf(n.Type()), e.generics) + "(" + strings.Join(ss, ", ") + ")"
 }
 
-// implicitLabels gives the arguments of an implicit call the labels of the declaration it calls. The call
-// inside the closure Swift makes of an unapplied reference such as `String.init(describing:)` passes its
-// arguments unlabeled, and the runtime function it names is chosen by the labels.
+// implicitLabels gives the arguments of an implicit call the labels of the declaration it calls, when the
+// reference it calls through names them. The call inside the closure Swift makes of an unapplied reference such
+// as `String.init(describing:)` passes its arguments unlabeled, and the runtime function it names is chosen by
+// the labels. A reference without them, such as `Double.init`, keeps the names its argument types give.
 func implicitLabels(n ast.Node, as []arg, sig declSig) []arg {
-	if !n.Implicit() || len(as) != len(sig.params) {
+	if !n.Implicit() || len(as) != len(sig.params) || !compoundRef(n.Child("fn")) {
 		return as
 	}
 	var out []arg
@@ -3404,6 +3405,20 @@ func implicitLabels(n ast.Node, as []arg, sig declSig) []arg {
 		return as
 	}
 	return out
+}
+
+// compoundRef reports whether the function a call applies is a reference written with its argument labels,
+// `String.init(describing:)` rather than `String.init`.
+func compoundRef(fn ast.Node) bool {
+	for fn = stripConv(fn); fn != nil; fn = stripConv(fn.Child("fn")) {
+		if fn.Kind() == "declref_expr" {
+			return fn.Child("function_ref").Bool("is_compound_name")
+		}
+		if fn.Kind() != "dot_syntax_call_expr" && fn.Kind() != "constructor_ref_call_expr" {
+			return false
+		}
+	}
+	return false
 }
 
 // suffix disambiguates stdlib overloads: labels, plus the argument kind where the parameter is concrete.
