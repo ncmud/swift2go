@@ -707,6 +707,11 @@ var AtomicUpdateOrderingRelaxed any = "relaxed"
 // ContinuousClockInstant is `ContinuousClock.Instant`.
 type ContinuousClockInstant time.Time
 
+// SwiftLess is `ContinuousClock.Instant`'s `<`, for Less on a type parameter that is only Comparable.
+func (i ContinuousClockInstant) SwiftLess(other any) bool {
+	return time.Time(i).Before(time.Time(other.(ContinuousClockInstant))) //nolint:forcetypeassert // Less passes two of one type
+}
+
 // InstantNow is `ContinuousClock.now`.
 func InstantNow() ContinuousClockInstant { return ContinuousClockInstant(time.Now()) }
 
