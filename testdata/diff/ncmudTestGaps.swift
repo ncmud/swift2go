@@ -18,6 +18,8 @@ public func ncmudTestGaps() {
     print(outcomes.compactMap(\.failure).map(String.init(describing:)))
     print([3, 4].map(String.init(describing:)))
     print(["a-b", "c"].map("x-a-b".components(separatedBy:)))
+    print([Int64(2), 5].map(Double.init), ["x", "7"].map(Int.init))
+    print(Optional(URL(fileURLWithPath: "/ntg/missing/bundle")).flatMap(Bundle.init(url:)) == nil)
 
     let heard = ["one\ntwo\r\n", "one line\r\n"]
     print(heard.map { $0.dropLast(2).wtbContainsBytes(of: "\n") })

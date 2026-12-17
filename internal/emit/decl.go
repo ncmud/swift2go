@@ -399,7 +399,7 @@ func (e *fileEmitter) instanceVar(typeNode ast.Node, name string) *DeclInfo {
 	return nil
 }
 
-// boundVar is the property named name that the pattern binding binding declares: the first var_decl of that
+// boundVar is the property named name that the pattern binding `binding` declares: the first var_decl of that
 // name after it among the type's members, which list each binding's variables after it. A static and an
 // instance property can share a name.
 func (e *fileEmitter) boundVar(typeNode, binding ast.Node, name string) *DeclInfo {
