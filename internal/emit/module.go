@@ -768,7 +768,7 @@ func (m *Module) index(items []ast.Node, owner, ownerKind string) {
 			}
 		case "extension_decl":
 			t := m.typeOf(n.Str("extended_type"))
-			q := t.Name
+			q := extendedName(t)
 			if t.Kind == types.Existential {
 				q = t.Name
 			}
@@ -2289,4 +2289,15 @@ func hasModifyBody(n ast.Node) bool {
 		}
 	}
 	return false
+}
+
+// extendedName names the type an extension extends: `extension [X]` and `extension [K: V]` extend Array and Dictionary.
+func extendedName(t *types.Type) string {
+	switch t.Kind {
+	case types.Array:
+		return "Swift.Array"
+	case types.Dict:
+		return "Swift.Dictionary"
+	}
+	return t.Name
 }

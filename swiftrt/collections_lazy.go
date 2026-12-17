@@ -162,6 +162,16 @@ func SetReduce[T comparable, A any](s map[T]struct{}, init A, f func(A, T) A) A 
 // SetMin is `Set.min()`.
 func SetMin[T comparable](s map[T]struct{}) *T { return SliceFirst(SetSorted(s)) }
 
+// SetMinBy is `Set.min(by:)`.
+func SetMinBy[T comparable](s map[T]struct{}, less func(T, T) bool) *T {
+	return SliceMinBy(SetElements(s), less)
+}
+
+// SetMaxBy is `Set.max(by:)`.
+func SetMaxBy[T comparable](s map[T]struct{}, less func(T, T) bool) *T {
+	return SliceMaxBy(SetElements(s), less)
+}
+
 // SetMax is `Set.max()`.
 func SetMax[T comparable](s map[T]struct{}) *T { return SliceLast(SetSorted(s)) }
 

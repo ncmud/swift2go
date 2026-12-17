@@ -132,3 +132,25 @@ func (d HMap[K, V]) Elements() []struct {
 
 // HMapInit is `Dictionary()`: an empty dictionary.
 func HMapInit[K, V any]() HMap[K, V] { return HMap[K, V]{} }
+
+// HMapSortedBy is `Dictionary.sorted(by:)`.
+func HMapSortedBy[K, V any](d HMap[K, V], less func(struct {
+	F0 K
+	F1 V
+}, struct {
+	F0 K
+	F1 V
+}) bool) []struct {
+	F0 K
+	F1 V
+} {
+	return SliceSortedBy(HMapElements(d), less)
+}
+
+// HMapMap is `Dictionary.map`: f is applied to each key/value pair.
+func HMapMap[K, V, U any](d HMap[K, V], f func(struct {
+	F0 K
+	F1 V
+}) U) []U {
+	return SliceMap(HMapElements(d), f)
+}

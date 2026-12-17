@@ -13,6 +13,7 @@ import (
 )
 
 func (e *fileEmitter) stmts(list []ast.Node) {
+	defer e.keepInoutParams()()
 	scope := map[string]bool{}
 	if e.paramNames != nil {
 		for k := range e.paramNames {
@@ -31,6 +32,7 @@ func (e *fileEmitter) stmts(list []ast.Node) {
 		return
 	}
 	defer e.scopeLocalGetters(list)()
+	e.nameOverloadedLocalFuncs(list)
 	e.openKeepFrame(list)
 	forward := e.capturedLater(list)
 	opened := 0
@@ -372,6 +374,9 @@ func (e *fileEmitter) localFunc(n ast.Node) {
 	params, _ := e.paramList(n)
 	res := e.resultGoPtr(n)
 	name := goSafe(n.Name())
+	if goName, ok := e.localGoNames[n.Name()+"|"+n.Str("interface_type")]; ok {
+		name = goName
+	}
 	if len(e.typeParams) > 0 {
 		// Go function literals cannot be generic: hoist to a package-level generic function that
 		// takes the captured variables by pointer.
@@ -589,6 +594,7 @@ func (e *fileEmitter) bindPattern(p ast.Node, init ast.Node, declare bool) {
 	case "pattern_named":
 		gt := e.m.GoType(e.m.typeOf(p.Type()), e.generics)
 		name := goSafe(p.Name())
+		e.shadowInout(p.Name())
 		if init == nil {
 			e.w("var %s %s\n", name, gt)
 			return
@@ -633,6 +639,7 @@ func (e *fileEmitter) bindPattern(p ast.Node, init ast.Node, declare bool) {
 func (e *fileEmitter) bindFromExpr(p ast.Node, src string) {
 	switch p.Kind() {
 	case "pattern_named":
+		e.shadowInout(p.Name())
 		e.w("%s := %s\n_ = %s\n", goSafe(p.Name()), e.bound(p, src), goSafe(p.Name()))
 	case "pattern_typed", "pattern_binding", "pattern":
 		e.bindFromExpr(p.Child("sub_pattern"), src)
@@ -891,6 +898,7 @@ func simpleConds(cs []ast.Node) bool {
 }
 
 func (e *fileEmitter) ifStmt(n ast.Node) {
+	defer e.keepInoutParams()()
 	cs := n.List("conditions")
 	els := n.Child("else_stmt")
 	if simpleConds(cs) {
@@ -2592,4 +2600,38 @@ func patternNames(p ast.Node) []string {
 		}
 	})
 	return out
+}
+
+// keepInoutParams returns the function that restores the inout parameters as they are now, ending the
+// scope in which a local variable may shadow one.
+func (e *fileEmitter) keepInoutParams() func() {
+	saved := e.inoutParams
+	return func() { e.inoutParams = saved }
+}
+
+// shadowInout stops reading name through a pointer once a local variable of that name hides the inout parameter.
+func (e *fileEmitter) shadowInout(name string) {
+	if e.inoutParams[name] {
+		e.inoutParams = maps.Clone(e.inoutParams)
+		delete(e.inoutParams, name)
+	}
+}
+
+// nameOverloadedLocalFuncs gives the local functions of one block that share a name Go names of their own,
+// since the Go variables that hold them would redeclare one another.
+func (e *fileEmitter) nameOverloadedLocalFuncs(list []ast.Node) {
+	count := map[string]int{}
+	for _, s := range list {
+		if s.Kind() != "func_decl" {
+			continue
+		}
+		count[s.Name()]++
+		if count[s.Name()] < 2 {
+			continue
+		}
+		if e.localGoNames == nil {
+			e.localGoNames = map[string]string{}
+		}
+		e.localGoNames[s.Name()+"|"+s.Str("interface_type")] = goSafe(s.Name()) + itoa(count[s.Name()])
+	}
 }

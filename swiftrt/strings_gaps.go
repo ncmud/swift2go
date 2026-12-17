@@ -228,6 +228,11 @@ func StringRangeOfOptions(s, needle string, opts NSStringCompareOptions) *Range[
 	return rangeOfOptions(s, needle, opts, 0, len(s))
 }
 
+// AnyRangeOfOptions is Foundation `range(of:options:)` on a generic StringProtocol, which is a string here.
+func AnyRangeOfOptions(s, needle string, opts NSStringCompareOptions) *Range[int] {
+	return StringRangeOfOptions(s, needle, opts)
+}
+
 // SubstringRangeOfOptions is Foundation `range(of:options:)` on a Substring; the range indexes the base string.
 func SubstringRangeOfOptions(s Substring, needle string, opts NSStringCompareOptions) *Range[int] {
 	return rangeOfOptions(s.Base, needle, opts, s.Lo, s.Hi)
@@ -270,7 +275,7 @@ func StringReplacingCharactersInWith(s string, r interval[int], repl string) str
 }
 
 // StringReplaceSubrangeWith is Swift `String.replaceSubrange(_:with:)`.
-func StringReplaceSubrangeWith(s *string, r Range[int], repl string) {
+func StringReplaceSubrangeWith(s *string, r interval[int], repl string) {
 	*s = StringReplacingCharactersInWith(*s, r, repl)
 }
 
