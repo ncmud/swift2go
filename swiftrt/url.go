@@ -284,6 +284,24 @@ func fileURLRewritingPath(u URL, resolve func(string) string) URL {
 // URL unchanged.
 func URLStandardizedFileURL(u URL) URL { return fileURLRewritingPath(u, path.Clean) }
 
+// URLStandardized is Foundation `URL.standardized`: the URL with the `.`, `..` and empty components of its
+// path removed. A file URL comes out as URLStandardizedFileURL makes it.
+func URLStandardized(u URL) URL {
+	parsed, err := url.Parse(u.Raw)
+	if err != nil || parsed.Path == "" || parsed.Opaque != "" {
+		return u
+	}
+	if parsed.Scheme == "file" {
+		return URLStandardizedFileURL(u)
+	}
+	cleaned := path.Clean(parsed.Path)
+	if strings.HasSuffix(parsed.Path, "/") && !strings.HasSuffix(cleaned, "/") {
+		cleaned += "/"
+	}
+	parsed.Path, parsed.RawPath = cleaned, ""
+	return URL{parsed.String()}
+}
+
 // URLResolvingSymlinksInPath is Foundation `URL.resolvingSymlinksInPath()`: a file URL with its
 // path standardized and its symbolic links resolved, or only standardized when part of the path
 // does not exist. On Darwin a leading `/private` is dropped from `/private/var`, `/private/tmp`

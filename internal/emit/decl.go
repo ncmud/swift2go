@@ -319,7 +319,7 @@ func (e *fileEmitter) member(n, mem ast.Node, self *DeclInfo) {
 		case "pattern_binding_decl":
 			for _, pe := range mem.List("pattern_entries") {
 				name := patternName(pe.Child("pattern"))
-				vi := e.findVar(n, name)
+				vi := e.boundVar(n, mem, name)
 				if vi != nil && vi.Static && !vi.Computed {
 					init := pe.Child("processed_init")
 					t := e.m.typeOf(pe.Child("pattern").Type())
@@ -387,6 +387,33 @@ func (e *fileEmitter) findVar(typeNode ast.Node, name string) *DeclInfo {
 		}
 	}
 	return nil
+}
+
+// instanceVar is the type's instance property named name, which a static property may share its name with.
+func (e *fileEmitter) instanceVar(typeNode ast.Node, name string) *DeclInfo {
+	for _, mem := range typeNode.List("members") {
+		if mem.Kind() == "var_decl" && mem.Name() == name && !mem.Bool("static") {
+			return e.info(mem)
+		}
+	}
+	return nil
+}
+
+// boundVar is the property named name that the pattern binding binding declares: the first var_decl of that
+// name after it among the type's members, which list each binding's variables after it. A static and an
+// instance property can share a name.
+func (e *fileEmitter) boundVar(typeNode, binding ast.Node, name string) *DeclInfo {
+	after := false
+	for _, mem := range typeNode.List("members") {
+		if !after {
+			after = nodeKey(mem) == nodeKey(binding)
+			continue
+		}
+		if mem.Kind() == "var_decl" && mem.Name() == name {
+			return e.info(mem)
+		}
+	}
+	return e.findVar(typeNode, name)
 }
 
 // unconstrainedFunc reports whether the Go source declares the function name with type parameters that are
@@ -565,7 +592,7 @@ func (e *fileEmitter) codingKeyOmissionDefaults(n ast.Node, recvT string, keys m
 			if _, coded := keys[name]; coded {
 				continue
 			}
-			vi := e.findVar(n, name)
+			vi := e.boundVar(n, mem, name)
 			if vi != nil && !vi.Static && !vi.Computed && pe.Child("processed_init") != nil {
 				inits = append(inits, fmt.Sprintf("self.%s = %s\n", vi.GoName, e.owned(pe.Child("processed_init"), sinkStore)))
 			}
@@ -2406,7 +2433,7 @@ func (e *fileEmitter) storedPropertyInits(typeNode ast.Node) {
 			continue
 		}
 		for _, pe := range mem.List("pattern_entries") {
-			vi := e.findVar(typeNode, patternName(pe.Child("pattern")))
+			vi := e.boundVar(typeNode, mem, patternName(pe.Child("pattern")))
 			if vi != nil && vi.Weak && pe.Child("processed_init") != nil {
 				e.w("self.%s.Set(%s)\n", weakField(vi), e.expr(pe.Child("processed_init")))
 			} else if vi != nil && !vi.Static && !vi.Computed && pe.Child("processed_init") != nil {
@@ -2500,7 +2527,7 @@ func (e *fileEmitter) ctorDecl(n ast.Node, self *DeclInfo, typeNode ast.Node) {
 		e.stmts(b.List("elements"))
 	} else {
 		for _, p := range n.Child("params").List("params") {
-			if vi := e.findVar(typeNode, p.Name()); vi != nil && vi.Weak {
+			if vi := e.instanceVar(typeNode, p.Name()); vi != nil && vi.Weak {
 				e.w("self.%s.Set(%s)\n", weakField(vi), goSafe(p.Name()))
 			} else if vi != nil {
 				// The memberwise initializer keeps its arguments; its callers hand over values of their own.

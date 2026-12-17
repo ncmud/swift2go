@@ -721,6 +721,13 @@ func DateComponentsInitYearMonthDayHour(y, m, d, h *int) DateComponents {
 	return c
 }
 
+// DateComponentsInitYearMonthDayHourMinute is `DateComponents(year:month:day:hour:minute:)`.
+func DateComponentsInitYearMonthDayHourMinute(y, m, d, h, mi *int) DateComponents {
+	c := DateComponentsInitYearMonthDayHour(y, m, d, h)
+	c.Minute = mi
+	return c
+}
+
 // DataInitRepeatingCount is `Data(repeating:count:)`.
 func DataInitRepeatingCount(b uint8, n int) []byte {
 	out := make([]byte, max(n, 0))

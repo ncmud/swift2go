@@ -124,6 +124,9 @@ func TimeZoneSecondsFromGMTFor(z TimeZone, d Date) int {
 	return off
 }
 
+// TimeZoneSecondsFromGMT is Foundation `TimeZone.secondsFromGMT()`: the zone's offset now.
+func TimeZoneSecondsFromGMT(z TimeZone) int { return TimeZoneSecondsFromGMTFor(z, DateInit()) }
+
 // TimeZoneGmt is Foundation `TimeZone.gmt`.
 func TimeZoneGmt() TimeZone { return TimeZone{time.UTC} }
 
