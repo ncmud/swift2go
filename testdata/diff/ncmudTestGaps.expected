@@ -5,7 +5,18 @@
 ["first", "second", "", "third"]
 x
 /srv/game/Sources/Data
-https://example.com/a/c
+https://example.com/a/./b/../c https://example.com/a/c
+https://example.com/a/b%2Fc/../d https://example.com/a/d
+https://example.com/a/b/.. https://example.com/a/
+https://example.com/a/b/../ https://example.com/a/
+https://example.com/a//b/./c/ https://example.com/a//b/c/
+https://example.com/a/%2E%2E/b https://example.com/a/%2E%2E/b
+https://example.com/../a https://example.com/../a
+https://example.com/a/b?x=/../y#f https://example.com/a/b?x=/../y#f
+file:///srv/a/b/../c/ file:///srv/a/c/
+file:///srv/a//b/./c file:///srv/a//b/c
+file:///srv/a%2Fb/../c file:///srv/c
+file:///srv/a/b%2F../c file:///srv/a/b%2F../c
 1793608200.0
 0 3600
 9400 9400 ["gate", "hall"] suite

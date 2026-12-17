@@ -284,22 +284,58 @@ func fileURLRewritingPath(u URL, resolve func(string) string) URL {
 // URL unchanged.
 func URLStandardizedFileURL(u URL) URL { return fileURLRewritingPath(u, path.Clean) }
 
-// URLStandardized is Foundation `URL.standardized`: the URL with the `.`, `..` and empty components of its
-// path removed. A file URL comes out as URLStandardizedFileURL makes it.
+// URLStandardized is Foundation `URL.standardized`: the URL with the `.` components of its path removed and each
+// `..` taking away the component before it. It works on the path as written, split at literal slashes, so a
+// percent-encoded octet such as `%2F` or `%2E` stays as it is and part of its component. Empty components stay,
+// a `..` with nothing before it to take away stays, and a path that ends in `.` or `..` keeps a trailing slash.
 func URLStandardized(u URL) URL {
 	parsed, err := url.Parse(u.Raw)
-	if err != nil || parsed.Path == "" || parsed.Opaque != "" {
+	if err != nil || parsed.Opaque != "" {
 		return u
 	}
-	if parsed.Scheme == "file" {
-		return URLStandardizedFileURL(u)
+	escaped := parsed.EscapedPath()
+	if escaped == "" {
+		return u
 	}
-	cleaned := path.Clean(parsed.Path)
-	if strings.HasSuffix(parsed.Path, "/") && !strings.HasSuffix(cleaned, "/") {
-		cleaned += "/"
+	standard := removeDotSegments(escaped)
+	unescaped, err := url.PathUnescape(standard)
+	if err != nil {
+		return u
 	}
-	parsed.Path, parsed.RawPath = cleaned, ""
+	parsed.Path, parsed.RawPath = unescaped, standard
 	return URL{parsed.String()}
+}
+
+// removeDotSegments removes the `.` and `..` components of a percent-encoded URL path, as URLStandardized does.
+func removeDotSegments(p string) string {
+	rooted := strings.HasPrefix(p, "/")
+	segs := strings.Split(strings.TrimPrefix(p, "/"), "/")
+	var out []string
+	trailing := false
+	for i, s := range segs {
+		last := i == len(segs)-1
+		switch s {
+		case ".":
+			trailing = last
+		case "..":
+			if len(out) > 0 && out[len(out)-1] != ".." {
+				out = out[:len(out)-1]
+			} else {
+				out = append(out, s)
+			}
+			trailing = last
+		default:
+			out = append(out, s)
+		}
+	}
+	joined := strings.Join(out, "/")
+	if trailing && len(out) > 0 {
+		joined += "/"
+	}
+	if rooted {
+		joined = "/" + joined
+	}
+	return joined
 }
 
 // URLResolvingSymlinksInPath is Foundation `URL.resolvingSymlinksInPath()`: a file URL with its
