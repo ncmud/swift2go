@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: 1.28.0-rc.1
       - run: go mod verify
       - run: go build ./cmd/... ./internal/... ./swiftrt/...
       - run: go vet ./cmd/... ./internal/... ./swiftrt/...
@@ -45,7 +45,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: 1.28.0-rc.1
       - name: Check the Swift toolchain
         run: |
           swift --version
@@ -66,11 +66,9 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.15.0
-          args: ./cmd/... ./internal/... ./swiftrt/...
+          go-version: 1.28.0-rc.1
+      # tools/golangci-lint builds golangci-lint against an x/tools that reads Go 1.28's export data.
+      - run: go tool -modfile=tools/golangci-lint/go.mod golangci-lint run ./cmd/... ./internal/... ./swiftrt/...
       - name: Check go.mod is tidy
         if: ${{ !cancelled() }}
         run: |
@@ -86,5 +84,5 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: 1.28.0-rc.1
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./cmd/... ./internal/... ./swiftrt/...

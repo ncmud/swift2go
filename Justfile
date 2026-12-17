@@ -1,3 +1,6 @@
+# The Go CI runs (.github/workflows/ci.yml), whatever the environment's GOTOOLCHAIN.
+export GOTOOLCHAIN := "go1.28rc1"
+
 # The SwiftPM package to transpile; set SWIFT_PKG to its directory.
 swift_pkg := env_var_or_default("SWIFT_PKG", ".")
 
@@ -8,13 +11,13 @@ test:
     go test ./internal/... ./swiftrt/...
 
 lint:
-    golangci-lint run ./cmd/... ./internal/... ./swiftrt/...
+    go tool -modfile=tools/golangci-lint/go.mod golangci-lint run ./cmd/... ./internal/... ./swiftrt/...
 
 # Format, vet, lint and test, as CI does
 precommit:
-    golangci-lint fmt
+    go tool -modfile=tools/golangci-lint/go.mod golangci-lint fmt
     go vet ./cmd/... ./internal/... ./swiftrt/...
-    golangci-lint run ./cmd/... ./internal/... ./swiftrt/...
+    go tool -modfile=tools/golangci-lint/go.mod golangci-lint run ./cmd/... ./internal/... ./swiftrt/...
     go test ./internal/... ./swiftrt/...
 
 # Transpile targets in dependency order, e.g. `just transpile MyLib MyLibTests`
