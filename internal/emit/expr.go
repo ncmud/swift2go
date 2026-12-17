@@ -906,6 +906,9 @@ func (e *fileEmitter) declRef(d ast.Node, n ast.Node) string {
 		if e.inoutParams[name] {
 			return "(*" + goSafe(name) + ")"
 		}
+		if goName, ok := e.localGoNames[name+"|"+d.Str("type_usr")]; ok {
+			return goName
+		}
 		return goSafe(name)
 	}
 	if name == "max" || name == "min" {
@@ -1379,7 +1382,15 @@ func (e *fileEmitter) lvalue(n ast.Node) string {
 			if info.Static {
 				return pfx + info.GoName
 			}
-			return e.lvalue(n.Child("base")) + "." + info.GoName
+			b := e.lvalue(n.Child("base"))
+			if e.isMapElementValue(n.Child("base")) && strings.HasSuffix(b, "]") {
+				// A Go map's element cannot be addressed: change a copy of the struct, then store it back.
+				tmp := e.newTmp("elem")
+				e.w("%s := %s\n", tmp, b)
+				e.post = append(e.post, b+" = "+tmp)
+				b = tmp
+			}
+			return b + "." + info.GoName
 		}
 		if usr := n.Child("decl").Str("decl_usr"); info == nil && strings.HasPrefix(usr, "c:@S@") && strings.Contains(usr, "@FI@") {
 			return e.lvalue(n.Child("base")) + "." + capitalize(usr[strings.Index(usr, "@FI@")+4:])
@@ -5243,4 +5254,18 @@ func (e *fileEmitter) nilableClosureResult(rt *types.Type, closure ast.Node) boo
 	}
 	want := e.m.GoType(rt.Args[0], e.generics)
 	return e.m.isReferenceGo(rt.Args[0], want) && e.m.GoType(ft.Result.Args[0], e.generics) == want
+}
+
+// isMapElementValue reports whether n names a Dictionary's element that Go stores as a struct value.
+func (e *fileEmitter) isMapElementValue(n ast.Node) bool {
+	ds := stripLoads(n)
+	if ds.Kind() != "subscript_expr" {
+		return false
+	}
+	bt := e.m.typeOf(ds.Child("base").Type())
+	if bt == nil || e.m.Recv(bt) != "Map" || bt.Kind != types.Dict || len(bt.Args) != 2 {
+		return false
+	}
+	et := bt.Args[1]
+	return et.Kind == types.Named && !e.m.isReferenceGo(et, e.m.GoType(et, e.generics))
 }

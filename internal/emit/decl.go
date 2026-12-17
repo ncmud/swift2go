@@ -84,6 +84,7 @@ type fileEmitter struct {
 	// sliceHoisted is the exprSubst keys of the operands sliceBase hoisted.
 	sliceHoisted []uintptr
 	localFuncs   map[string]ast.Node // functions declared inside the file's function bodies, by USR
+	localGoNames map[string]string   // Go names of local functions that overload one another, by name and interface type
 	keptParams   map[string]bool     // type parameters callers name though no parameter or result does
 	witnessOf    map[string]string   // type parameter → the witnessed protocol it conforms to, its Go bound being any
 	registered   map[string]bool     // carriers of generic foreign types this file registers, by Go type and carrier
@@ -1284,7 +1285,7 @@ func (e *fileEmitter) protocolDecl(n ast.Node) {
 
 func (e *fileEmitter) extensionDecl(n ast.Node) {
 	t := e.m.typeOf(n.Str("extended_type"))
-	q := t.Name
+	q := extendedName(t)
 	var self *DeclInfo
 	for _, info := range e.m.sortedDecls() {
 		if (info.Kind == "struct_decl" || info.Kind == "class_decl" || info.Kind == "enum_decl") && e.m.typeQName(info) == q {

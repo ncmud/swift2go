@@ -2,6 +2,8 @@ module github.com/ncmud/swift2go
 
 go 1.27.4
 
+toolchain go1.27.5
+
 require (
 	github.com/dlclark/regexp2 v1.12.0
 	github.com/rivo/uniseg v0.4.7
