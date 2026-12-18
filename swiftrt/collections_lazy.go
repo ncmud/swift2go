@@ -144,6 +144,17 @@ func SetContainsWhere[T comparable](s map[T]struct{}, f func(T) bool) bool {
 	return slices.ContainsFunc(SetElements(s), f)
 }
 
+// SetCountWhere is `Set.count(where:)`.
+func SetCountWhere[T comparable](s map[T]struct{}, f func(T) bool) int {
+	n := 0
+	for x := range s {
+		if f(x) {
+			n++
+		}
+	}
+	return n
+}
+
 // SetMap is `Set.map`.
 func SetMap[T comparable, U any](s map[T]struct{}, f func(T) U) []U {
 	return SliceMap(SetElements(s), f)
