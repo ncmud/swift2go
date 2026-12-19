@@ -115,6 +115,11 @@ func (r SwiftRegex[O]) findAll(s string) [][]int {
 	if r.trailingB {
 		bounds = wordBoundaries(s)
 	}
+	return r.findAllIn(s, bounds)
+}
+
+// findAllIn is findAll with the word boundaries given.
+func (r SwiftRegex[O]) findAllIn(s string, bounds map[int]bool) [][]int {
 	var out [][]int
 	for from := 0; from <= len(s); {
 		loc := r.find(s, from, bounds)
@@ -220,6 +225,64 @@ func SubstringFirstMatchOf[O any](s Substring, r SwiftRegex[O]) *RegexMatch[O] {
 	}
 	m := regexMatchAt[O](s.Base, shifted)
 	return &m
+}
+
+// substringBounds is the word boundaries a trailing \b sees in s: the base string's, with the
+// substring's end a boundary as well.
+func substringBounds(s Substring) map[int]bool {
+	text := s.String()
+	bounds := map[int]bool{len(text): true}
+	for at := range wordBoundaries(s.Base[s.Lo:]) {
+		if at <= len(text) {
+			bounds[at] = true
+		}
+	}
+	return bounds
+}
+
+// anchoredAtStart is r constrained to match at the start of its subject.
+func (r SwiftRegex[O]) anchoredAtStart() SwiftRegex[O] {
+	src := r.pattern
+	if r.trailingB {
+		src = strings.TrimSuffix(src, `\b`)
+	}
+	re, err := icuRegexCompile(`\A(?:`+src+`)`, r.ignoreCase)
+	if err != nil {
+		panic("swiftrt: regex literal not supported by RE2: " + r.pattern + ": " + err.Error())
+	}
+	r.re = re
+	return r
+}
+
+// StringPrefixMatchOf is `String.prefixMatch(of:)`: a match beginning at the start of the string.
+func StringPrefixMatchOf[O any](s string, r SwiftRegex[O]) *RegexMatch[O] {
+	return StringFirstMatchOf(s, r.anchoredAtStart())
+}
+
+// SubstringPrefixMatchOf is `Substring.prefixMatch(of:)`.
+func SubstringPrefixMatchOf[O any](s Substring, r SwiftRegex[O]) *RegexMatch[O] {
+	return SubstringFirstMatchOf(s, r.anchoredAtStart())
+}
+
+// SubstringMatchesOf is `Substring.matches(of:)`. As in SubstringFirstMatchOf, the matches' ranges
+// and captures index the base string.
+func SubstringMatchesOf[O any](s Substring, r SwiftRegex[O]) []RegexMatch[O] {
+	var bounds map[int]bool
+	if r.trailingB {
+		bounds = substringBounds(s)
+	}
+	var out []RegexMatch[O]
+	for _, loc := range r.findAllIn(s.String(), bounds) {
+		shifted := make([]int, len(loc))
+		for i, v := range loc {
+			shifted[i] = v
+			if v >= 0 {
+				shifted[i] = v + s.Lo
+			}
+		}
+		out = append(out, regexMatchAt[O](s.Base, shifted))
+	}
+	return out
 }
 
 // StringWholeMatchOf is `String.wholeMatch(of:)`: a match of the entire string.

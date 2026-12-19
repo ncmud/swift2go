@@ -51,3 +51,22 @@ func TestSwiftRegexEmptyMatchAfterMatch(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestPrefixMatchAndSubstringMatches(t *testing.T) {
+	line := "Mana: 5 {red} x {blue}"
+	m := StringPrefixMatchOf(line, RegexLiteral[Substring](`Mana:\s*\d+`))
+	if m == nil || m.Range.Hi != 7 {
+		t.Fatalf("prefix match = %v", m)
+	}
+	if StringPrefixMatchOf(line, RegexLiteral[Substring](`\d+`)) != nil || StringPrefixMatchOf("abc", RegexLiteral[Substring](`b`)) != nil {
+		t.Fatal("prefix match found a match past the start")
+	}
+	if StringPrefixMatchOf("ab cd", RegexLiteral[Substring](`ab\b`)) == nil {
+		t.Fatal("trailing \\b prefix match missing")
+	}
+	rest := Substring{Base: line, Lo: 7, Hi: len(line)}
+	ms := SubstringMatchesOf(rest, RegexLiteral[Substring](`\{[^}]*\}`))
+	if len(ms) != 2 || ms[0].Range.Lo != 8 || ms[1].Range.Lo != 16 {
+		t.Fatalf("matches = %v", ms)
+	}
+}
