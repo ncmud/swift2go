@@ -195,6 +195,13 @@ func TestSetAndSliceGaps(t *testing.T) {
 
 func TestMapAndRangeGaps(t *testing.T) {
 	base := map[string]string{"PATH": "/bin", "HOME": "/root"}
+	pairs := MapMergingUniquingKeysWith(base, []struct {
+		F0 string
+		F1 string
+	}{{"HOME", "/p"}, {"Y", "2"}}, func(a, b string) string { return a + b })
+	if pairs["Y"] != "2" || pairs["HOME"] != base["HOME"]+"/p" {
+		t.Errorf("pairs merge = %v", pairs)
+	}
 	merged := MapMergingUniquingKeysWith(base, map[string]string{"HOME": "/home", "X": "1"}, func(_, replacement string) string { return replacement })
 	if !reflect.DeepEqual(merged, map[string]string{"PATH": "/bin", "HOME": "/home", "X": "1"}) || base["HOME"] != "/root" {
 		t.Errorf("merging gave %v, the receiver now %v", merged, base)

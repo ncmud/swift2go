@@ -795,7 +795,11 @@ func ReversedCollectionJoinedSeparator[T ~string | Substring](xs []T, sep string
 
 // MapMergingUniquingKeysWith is Swift `Dictionary.merging(_:uniquingKeysWith:)`: a new dictionary
 // with other's entries added, a key in both taking the value f makes of the two.
-func MapMergingUniquingKeysWith[K comparable, V any](m, other map[K]V, f func(V, V) V) map[K]V {
+// other may also be a sequence of key/value pairs.
+func MapMergingUniquingKeysWith[K comparable, V any, S map[K]V | []struct {
+	F0 K
+	F1 V
+}](m map[K]V, other S, f func(V, V) V) map[K]V {
 	out := make(map[K]V, len(m)+len(other))
 	maps.Copy(out, m)
 	MapMergeUniquingKeysWith(&out, other, f)
