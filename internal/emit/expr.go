@@ -2675,6 +2675,12 @@ func (e *fileEmitter) call(n ast.Node) string {
 		}
 		if info != nil || usr == "" {
 			e.callee = info
+			if info == nil {
+				// A local function has no USR; its parameters still drive argument conversions.
+				if lf, ok := e.localFuncs["local:"+d.Str("base_name")]; ok {
+					e.callee = &DeclInfo{Kind: "func_decl", Node: lf}
+				}
+			}
 			ss, _ := e.argStrings(as, false)
 			ref := e.declRef(d, fn)
 			if info != nil && (info.Static || info.Owner == "") && !strings.HasSuffix(ref, "]") {

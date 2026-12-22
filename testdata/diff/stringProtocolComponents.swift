@@ -7,4 +7,7 @@ public func stringProtocolComponents() {
         }.filter { !$0.isEmpty }
     }
     print(paragraphs("one  two\n\nthree\n\n\n\nfour"))
+    let whole = "head\n\nbody  text\n\nTAIL"
+    let cut = whole[..<whole.range(of: "\n\nTAIL")!.lowerBound]
+    print(paragraphs(cut))
 }
