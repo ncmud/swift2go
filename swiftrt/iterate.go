@@ -27,7 +27,7 @@ func Iterate[T any](seq any) []T {
 	case reflect.Slice, reflect.Array:
 		out := make([]T, rv.Len())
 		for i := range out {
-			out[i] = rv.Index(i).Interface().(T)
+			out[i] = iterateElement[T](rv.Index(i))
 		}
 		return out
 	case reflect.Map:
@@ -49,6 +49,50 @@ func Iterate[T any](seq any) []T {
 		}
 	}
 	panic(fmt.Sprintf("swiftrt.Iterate: cannot iterate %T", seq))
+}
+
+// iterateElement is v as a T. A literal whose element type Swift inferred from context, such as the tuples of
+// `@Test(arguments: [(10, 16)])` for Int64 parameters, reaches here with its default types (int) and is converted
+// field by field.
+func iterateElement[T any](v reflect.Value) T {
+	if t, ok := v.Interface().(T); ok {
+		return t
+	}
+	var out T
+	convertInto(reflect.ValueOf(&out).Elem(), v)
+	return out
+}
+
+func convertInto(dst, src reflect.Value) {
+	for src.Kind() == reflect.Interface && !src.IsNil() {
+		src = src.Elem()
+	}
+	switch {
+	case src.Type().AssignableTo(dst.Type()):
+		dst.Set(src)
+	case dst.Kind() == reflect.Struct && src.Kind() == reflect.Struct && dst.NumField() == src.NumField():
+		for i := 0; i < dst.NumField(); i++ {
+			convertInto(dst.Field(i), src.Field(i))
+		}
+	case dst.Kind() == reflect.Slice && src.Kind() == reflect.Slice:
+		if src.IsNil() {
+			return
+		}
+		dst.Set(reflect.MakeSlice(dst.Type(), src.Len(), src.Len()))
+		for i := 0; i < src.Len(); i++ {
+			convertInto(dst.Index(i), src.Index(i))
+		}
+	case isNumericKind(src.Kind()) && isNumericKind(dst.Kind()):
+		dst.Set(src.Convert(dst.Type()))
+	default:
+		panic(fmt.Sprintf("swiftrt.Iterate: cannot convert %s to %s", src.Type(), dst.Type()))
+	}
+}
+
+// isNumericKind is whether k is a signed or unsigned integer or a float: the kinds a literal's default type and its
+// contextual type are drawn from.
+func isNumericKind(k reflect.Kind) bool {
+	return k >= reflect.Int && k <= reflect.Uint64 || k == reflect.Float32 || k == reflect.Float64
 }
 
 // rangeValues is lo..<hi as a slice.
