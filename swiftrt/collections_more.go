@@ -496,15 +496,31 @@ func MapUpdateValueForKey[K comparable, V any](m *map[K]V, v V, k K) *V {
 }
 
 // MapMergeUniquingKeysWith is Swift `Dictionary.merge(_:uniquingKeysWith:)`.
-func MapMergeUniquingKeysWith[K comparable, V any](m *map[K]V, other map[K]V, f func(V, V) V) {
+func MapMergeUniquingKeysWith[K comparable, V any, S map[K]V | []struct {
+	F0 K
+	F1 V
+}](m *map[K]V, other S, f func(V, V) V) {
 	if *m == nil {
 		*m = map[K]V{}
 	}
-	for k, v := range other {
+	add := func(k K, v V) {
 		if old, ok := (*m)[k]; ok {
 			(*m)[k] = f(old, v)
 		} else {
 			(*m)[k] = v
+		}
+	}
+	switch o := any(other).(type) {
+	case map[K]V:
+		for k, v := range o {
+			add(k, v)
+		}
+	case []struct {
+		F0 K
+		F1 V
+	}:
+		for _, kv := range o {
+			add(kv.F0, kv.F1)
 		}
 	}
 }
