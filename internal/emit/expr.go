@@ -240,35 +240,50 @@ func (e *fileEmitter) exprRaw(n ast.Node) string {
 			if args := ds.Child("args").List("args"); len(args) == 2 && args[1].Str("label") == "default" {
 				// A runtime dictionary's element mutated in place: copy it out, then store it back.
 				fn := "swiftrt." + e.m.Recv(e.m.typeOf(ds.Child("base").Type()))
+				// A dictionary behind a property's getter and setter is copied out and set back inside the
+				// same closure, so its temporary is in scope where the setter runs.
+				saved, savedPost := e.b, e.post
+				e.b, e.post = strings.Builder{}, nil
 				d := e.lvalue(stripLoads(ds.Child("base")))
+				rootPre, rootPost := e.b.String(), e.post
+				e.b, e.post = saved, savedPost
 				k, tmp := e.newTmp("key"), e.newTmp("slot")
-				pre := k + " := " + e.expr(args[0].Child("expr")) + "\n" + tmp + " := " + fn + "SubscriptDefault(" + d + ", " + k + ", " + e.defaultValue(args[1].Child("expr")) + ")\n"
-				e.slots = append(e.slots, slot{pre: pre, writeBack: fn + "Set(&" + d + ", " + k + ", &" + tmp + ")\n"})
+				pre := rootPre + k + " := " + e.expr(args[0].Child("expr")) + "\n" + tmp + " := " + fn + "SubscriptDefault(" + d + ", " + k + ", " + e.defaultValue(args[1].Child("expr")) + ")\n"
+				wb := fn + "Set(&" + d + ", " + k + ", &" + tmp + ")\n"
+				for _, p := range rootPost {
+					wb += p + "\n"
+				}
+				e.slots = append(e.slots, slot{pre: pre, writeBack: wb})
 				return "&" + tmp
 			}
 		}
 		if root := e.goMapElementRoot(sub); root != nil {
 			// A Go map element, or a member of one: copy the element out, mutate it, store it back.
-			saved := e.b
-			e.b = strings.Builder{}
+			saved, savedPost := e.b, e.post
+			e.b, e.post = strings.Builder{}, nil
 			rlv := e.lvalue(root)
 			if strings.HasSuffix(rlv, "]") {
 				tmp := e.newTmp("slot")
 				e.lvSubst[fmt.Sprintf("%p", root)] = tmp
 				lv := e.lvalue(sub)
 				delete(e.lvSubst, fmt.Sprintf("%p", root))
-				pre := e.b.String()
-				e.b = saved
-				e.slots = append(e.slots, slot{pre: pre + tmp + " := " + rlv + "\n", writeBack: rlv + " = " + tmp + "\n"})
+				pre, rootPost := e.b.String(), e.post
+				e.b, e.post = saved, savedPost
+				// The setters of properties on the way run inside the closure, after the entry is stored back.
+				wb := rlv + " = " + tmp + "\n"
+				for _, p := range rootPost {
+					wb += p + "\n"
+				}
+				e.slots = append(e.slots, slot{pre: pre + tmp + " := " + rlv + "\n", writeBack: wb})
 				return "&" + lv
 			}
-			e.b = saved
+			e.b, e.post = saved, append(savedPost, e.post...)
 		}
-		saved := e.b
-		e.b = strings.Builder{}
+		saved, savedPost := e.b, e.post
+		e.b, e.post = strings.Builder{}, nil
 		lv := e.lvalue(sub)
-		pre := e.b.String()
-		e.b = saved
+		pre, lvPost := e.b.String(), e.post
+		e.b, e.post = saved, savedPost
 		ds := stripLoads(sub)
 		if ds.Kind() == "force_value_expr" {
 			ds = stripLoads(ds.Child("sub_expr"))
@@ -276,10 +291,16 @@ func (e *fileEmitter) exprRaw(n ast.Node) string {
 		if ds.Kind() == "subscript_expr" && e.m.Recv(e.m.typeOf(ds.Child("base").Type())) == "Map" && strings.HasSuffix(lv, "]") {
 			// Go map elements are not addressable: the enclosing call mutates a copy and stores it back.
 			tmp := e.newTmp("slot")
-			e.slots = append(e.slots, slot{pre: pre + tmp + " := " + lv + "\n", writeBack: lv + " = " + tmp + "\n"})
+			// The setters of properties on the way run inside the closure, after the entry is stored back.
+			wb := lv + " = " + tmp + "\n"
+			for _, p := range lvPost {
+				wb += p + "\n"
+			}
+			e.slots = append(e.slots, slot{pre: pre + tmp + " := " + lv + "\n", writeBack: wb})
 			return "&" + tmp
 		}
 		e.w("%s", pre)
+		e.post = append(e.post, lvPost...)
 		return "&" + lv
 	case "regex_literal_expr":
 		text := n.Str("text")
@@ -324,6 +345,10 @@ func (e *fileEmitter) exprRaw(n ast.Node) string {
 	case "nil_literal_expr":
 		return "nil"
 	case "interpolated_string_literal_expr":
+		if e.m.Recv(e.m.typeOf(n.Type())) == "Substring" {
+			// An interpolation can stand for a Substring: it is a literal of that type.
+			return "swiftrt.SubstringInitString(" + e.interpolation(n) + ")"
+		}
 		return e.interpolation(n)
 	case "magic_identifier_literal_expr":
 		return e.magicLiteral(n)

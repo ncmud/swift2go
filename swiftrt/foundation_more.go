@@ -111,9 +111,10 @@ func UnsafeRawBufferPointerCount(p any) int { return len(p.([]byte)) }
 
 // UnsafeRawBufferPointerBaseAddress is `UnsafeRawBufferPointer.baseAddress`: the bytes themselves,
 // which C calls taking a pointer accept; nil when there are none.
-func UnsafeRawBufferPointerBaseAddress(p any) any {
+func UnsafeRawBufferPointerBaseAddress(p any) *any {
 	if b := p.([]byte); len(b) > 0 {
-		return b
+		var held any = b
+		return &held
 	}
 	return nil
 }
