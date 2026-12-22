@@ -119,6 +119,10 @@ func cBuffer(p any, n int) (buf []byte, flush func(int)) {
 	switch v := p.(type) {
 	case *any:
 		if v == nil {
+			if n == 0 {
+				// A C call may take a nil base address with no bytes.
+				return nil, func(int) {}
+			}
 			Trap("unexpectedly found nil while unwrapping an Optional value")
 		}
 		return cBuffer(*v, n)

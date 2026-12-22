@@ -318,6 +318,12 @@ func (e *fileEmitter) member(n, mem ast.Node, self *DeclInfo) {
 			}
 		case "pattern_binding_decl":
 			for _, pe := range mem.List("pattern_entries") {
+				for _, te := range tupleElems(pe) {
+					// `static let (a, b) = (x, y)`: each name is a stored global of its own.
+					if vi := e.boundVar(n, mem, te.pattern.Name()); vi != nil && vi.Static && !vi.Computed {
+						e.storedGlobal(vi, vi.GoName, e.m.GoType(e.m.typeOf(te.pattern.Type()), e.generics), te.init)
+					}
+				}
 				name := patternName(pe.Child("pattern"))
 				vi := e.boundVar(n, mem, name)
 				if vi != nil && vi.Static && !vi.Computed {

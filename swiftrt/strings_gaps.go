@@ -515,3 +515,8 @@ func StringRemoveSubrangeRange(s *string, r Range[int]) {
 	}
 	*s = (*s)[:r.Lo] + (*s)[r.Hi:]
 }
+
+// AnyComponentsSeparatedBy is Foundation `components(separatedBy:)` on a generic StringProtocol, which is a string here.
+func AnyComponentsSeparatedBy[S ~string | CharacterSet](s string, sep S) []string {
+	return StringComponentsSeparatedBy(s, sep)
+}

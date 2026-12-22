@@ -849,6 +849,12 @@ func (m *Module) index(items []ast.Node, owner, ownerKind string) {
 				if init == nil {
 					continue
 				}
+				for _, te := range tupleElems(e) {
+					name := te.pattern.Name()
+					if boundStatic(items[i+1:], name) && !isLiteralInit(te.init) {
+						m.lazyInits[owner+"|"+name] = true
+					}
+				}
 				if name := patternName(e.Child("pattern")); name != "" {
 					// A static and an instance property can share a name: each keeps to its own table.
 					static := boundStatic(items[i+1:], name)
@@ -976,6 +982,40 @@ func (m *Module) pendingInit(owner, name string, init ast.Node) {
 // isMacroName reports a mangled name the compiler gives macro-expanded declarations.
 func isMacroName(n string) bool {
 	return len(n) > 2 && strings.HasPrefix(n, "$s") && n[2] >= '0' && n[2] <= '9'
+}
+
+// tupleElem is one name a tuple pattern binds to its element of the initializer.
+type tupleElem struct{ pattern, init ast.Node }
+
+// tupleElems is the names `let (a, b) = (x, y)` binds to the elements of the tuple literal that initializes
+// them, or nil for any other pattern.
+func tupleElems(pe ast.Node) []tupleElem {
+	p := pe.Child("pattern")
+	for p != nil && (p.Kind() == "pattern_typed" || p.Kind() == "pattern_binding" || p.Kind() == "pattern" || p.Kind() == "pattern_paren") {
+		p = p.Child("sub_pattern")
+	}
+	init := pe.Child("processed_init")
+	if init == nil {
+		init = pe.Child("original_init")
+	}
+	for init != nil && (init.Kind() == "paren_expr" || init.Kind() == "load_expr") {
+		init = init.Child("sub_expr")
+	}
+	if p == nil || init == nil || p.Kind() != "pattern_tuple" || init.Kind() != "tuple_expr" {
+		return nil
+	}
+	pats, inits := p.List("elements"), init.List("elements")
+	if len(pats) != len(inits) {
+		return nil
+	}
+	out := make([]tupleElem, len(pats))
+	for i, el := range pats {
+		if el.Kind() != "pattern_named" {
+			return nil
+		}
+		out[i] = tupleElem{el, inits[i]}
+	}
+	return out
 }
 
 func patternName(p ast.Node) string {

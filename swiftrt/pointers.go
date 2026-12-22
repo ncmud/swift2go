@@ -421,3 +421,40 @@ func UnsafeMutableRawPointerOptInitBitPattern(bits int) *any {
 	p := any(uintptr(bits))
 	return &p
 }
+
+// UnsafeMutableRawPointerAssumingMemoryBoundTo is Swift `UnsafeMutableRawPointer.assumingMemoryBound(to:)`.
+func UnsafeMutableRawPointerAssumingMemoryBoundTo[T any](p any, t TypeT[T]) *T {
+	return UnsafeRawPointerAssumingMemoryBoundTo(p, t)
+}
+
+// rawBytes is the bytes behind a raw pointer or buffer.
+func rawBytes(p any) []byte {
+	switch v := pointee(p).(type) {
+	case []byte:
+		return v
+	case string:
+		return []byte(v)
+	}
+	panic(fmt.Sprintf("swiftrt: %T is not raw memory", pointee(p)))
+}
+
+// UnsafeMutableRawPointerCopyMemoryFromByteCount is Swift `UnsafeMutableRawPointer.copyMemory(from:byteCount:)`.
+func UnsafeMutableRawPointerCopyMemoryFromByteCount(dst, src any, n int) {
+	d, s := rawBytes(dst), rawBytes(src)
+	if n < 0 || n > len(d) || n > len(s) {
+		Trap("copyMemory reaches past the end of its memory")
+	}
+	copy(d[:n], s[:n])
+}
+
+// UnsafeRawBufferPointerInitStartCount is Swift `UnsafeRawBufferPointer(start:count:)`: the first
+// count bytes at a pointer, nil start for an empty buffer.
+func UnsafeRawBufferPointerInitStartCount(start *any, count int) any {
+	if start == nil {
+		if count != 0 {
+			Trap("UnsafeRawBufferPointer with a nil start and a count")
+		}
+		return []byte{}
+	}
+	return UnsafeBufferPointerInitStartCount(start, count)
+}
