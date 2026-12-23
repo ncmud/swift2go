@@ -701,8 +701,40 @@ func AtomicBitwiseOrOrdering[T Integer](a *Atomic[T], v T, _ any) AtomicUpdate[T
 	return atomicUpdate(a, func(old T) T { return old | v })
 }
 
-// AtomicUpdateOrderingRelaxed is `AtomicUpdateOrdering.relaxed`.
-var AtomicUpdateOrderingRelaxed any = "relaxed"
+// AtomicCompareExchange is the `(exchanged:original:)` tuple `Atomic.compareExchange` returns. The emitter
+// names a tuple's elements F0 and F1.
+type AtomicCompareExchange[T any] struct {
+	F0 bool // exchanged
+	F1 T    // original
+}
+
+// AtomicCompareExchangeExpectedDesiredOrdering is Synchronization
+// `Atomic.compareExchange(expected:desired:ordering:)`: it stores desired only when a holds expected.
+func AtomicCompareExchangeExpectedDesiredOrdering[T comparable](a *Atomic[T], expected, desired T, _ any) AtomicCompareExchange[T] {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	old := a.v
+	if old != expected {
+		return AtomicCompareExchange[T]{F1: old}
+	}
+	a.v = desired
+	return AtomicCompareExchange[T]{F0: true, F1: old}
+}
+
+// Memory orderings of Synchronization's atomics; load and store `.relaxed` are in foundation_gaps.go. An Atomic holds a mutex, so every operation is
+// sequentially consistent and the ordering passed to it is ignored.
+var (
+	AtomicLoadOrderingAcquiring               any = "acquiring"
+	AtomicLoadOrderingSequentiallyConsistent  any = "sequentiallyConsistent"
+	AtomicStoreOrderingReleasing              any = "releasing"
+	AtomicStoreOrderingSequentiallyConsistent any = "sequentiallyConsistent"
+
+	AtomicUpdateOrderingRelaxed                any = "relaxed"
+	AtomicUpdateOrderingAcquiring              any = "acquiring"
+	AtomicUpdateOrderingReleasing              any = "releasing"
+	AtomicUpdateOrderingAcquiringAndReleasing  any = "acquiringAndReleasing"
+	AtomicUpdateOrderingSequentiallyConsistent any = "sequentiallyConsistent"
+)
 
 // ContinuousClockInstant is `ContinuousClock.Instant`.
 type ContinuousClockInstant time.Time

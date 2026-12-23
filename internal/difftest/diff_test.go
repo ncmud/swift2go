@@ -37,7 +37,7 @@ const packageSwift = `// swift-tools-version:6.1
 import PackageDescription
 let package = Package(
     name: "DiffCases",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS(.v15)],
     targets: [
         .target(name: "DiffBase", swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(name: "DiffExt", dependencies: ["DiffBase"], swiftSettings: [.swiftLanguageMode(.v5)]),

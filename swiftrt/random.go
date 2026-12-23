@@ -171,6 +171,15 @@ func SliceRandomElement[T any](xs []T) *T {
 	return SliceRandomElementUsing(xs, &SystemRandomNumberGenerator{})
 }
 
+// RangeRandomElementUsing is `range.randomElement(using:)`, such as on an array's `indices`.
+func RangeRandomElementUsing[T Integer](r Range[T], g any) *T {
+	if r.Lo >= r.Hi {
+		return nil
+	}
+	v := intRandom[T](r, rng(g))
+	return &v
+}
+
 // SliceShuffleUsing is Swift `MutableCollection.shuffle(using:)`.
 func SliceShuffleUsing[T any](xs *[]T, g any) {
 	if len(*xs) <= 1 {

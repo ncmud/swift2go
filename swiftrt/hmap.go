@@ -133,6 +133,22 @@ func (d HMap[K, V]) Elements() []struct {
 // HMapInit is `Dictionary()`: an empty dictionary.
 func HMapInit[K, V any]() HMap[K, V] { return HMap[K, V]{} }
 
+// HMapInitGroupingBy is `Dictionary(grouping:by:)` for a key type that can't be a Go map key.
+func HMapInitGroupingBy[K, V any](xs []V, f func(V) K) HMap[K, []V] {
+	d := HMap[K, []V]{M: map[string]HEntry[K, []V]{}}
+	for _, x := range xs {
+		k := f(x)
+		hk := hkey(k)
+		e, ok := d.M[hk]
+		if !ok {
+			e.Key = Copy(k)
+		}
+		e.Value = append(e.Value, x)
+		d.M[hk] = e
+	}
+	return d
+}
+
 // HMapSortedBy is `Dictionary.sorted(by:)`.
 func HMapSortedBy[K, V any](d HMap[K, V], less func(struct {
 	F0 K

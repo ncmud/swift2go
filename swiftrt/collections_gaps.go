@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // RangeCompactMap is `(lo..<hi).compactMap`.
@@ -955,4 +956,28 @@ func FlattenSequenceAllSatisfy[T any](xs []T, f func(T) bool) bool { return Slic
 // FlattenSequenceContainsWhere is `contains(where:)` on a `joined()` sequence.
 func FlattenSequenceContainsWhere[T any](xs []T, f func(T) bool) bool {
 	return SliceContainsWhere(xs, f)
+}
+
+// UTF8ViewPrefixInt is `utf8.prefix(n)`.
+func UTF8ViewPrefixInt(b []byte, n int) []byte { return SlicePrefixInt(b, n) }
+
+// UTF8ViewCount is `utf8.count`; the view may arrive typed as any.
+func UTF8ViewCount(v any) int { return len(utf8View(v)) }
+
+// StringOptInitUTF8View is failable `String(utf8View)`: nil unless the bytes are valid UTF-8.
+func StringOptInitUTF8View(v any) *string {
+	b := utf8View(v)
+	if !utf8.Valid(b) {
+		return nil
+	}
+	s := string(b)
+	return &s
+}
+
+func utf8View(v any) []byte {
+	b, ok := v.([]byte)
+	if !ok {
+		panic(fmt.Sprintf("swiftrt: %T is not a UTF8View", v))
+	}
+	return b
 }
