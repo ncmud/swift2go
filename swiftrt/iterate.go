@@ -51,6 +51,12 @@ func Iterate[T any](seq any) []T {
 	panic(fmt.Sprintf("swiftrt.Iterate: cannot iterate %T", seq))
 }
 
+// RowFilter is `row.filter(_:)` for GRDB's Row, a collection of its (column name, value) pairs. `filter` is the
+// standard library's, so the emitter looks for it here and not in the package that stands in for GRDB.
+func RowFilter[E any](row interface{ Elements() []E }, isIncluded func(E) bool) []E {
+	return SliceFilter(row.Elements(), isIncluded)
+}
+
 // iterateElement is v as a T. A literal whose element type Swift inferred from context, such as the tuples of
 // `@Test(arguments: [(10, 16)])` for Int64 parameters, reaches here with its default types (int) and is converted
 // field by field.
