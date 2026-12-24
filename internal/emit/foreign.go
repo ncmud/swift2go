@@ -203,7 +203,7 @@ func (e *fileEmitter) mappedTypeArgs(d ast.Node, dem string, static bool) string
 			}
 		}
 	}
-	if len(params) == 0 && !static && strings.Contains(dem, "subscript") && existentialResult.MatchString(dem) {
+	if len(params) == 0 && !static && strings.Contains(dem, "subscript") && e.optionalExistentialResult(dem) {
 		// The non-generic `subscript(_:) -> (any P)?` shares its Go name with the generic overload, so the
 		// package's function takes the existential as its type argument.
 		return "[any]"
@@ -285,7 +285,23 @@ func (e *fileEmitter) closureType(n ast.Node) *types.Type {
 	return nil
 }
 
-var existentialResult = regexp.MustCompile(` -> (\(any [^)]+\)\?|Swift\.Optional<any [^>]+>)$`)
+// optionalExistentialResult reports whether a demangled declaration returns an Optional of a protocol, which
+// Swift prints as `Pkg.P?` (or `(any Pkg.P)?`), for a protocol of a mapped module or an `any` one.
+func (e *fileEmitter) optionalExistentialResult(dem string) bool {
+	arrow := strings.LastIndex(dem, " -> ")
+	if arrow < 0 {
+		return false
+	}
+	r, ok := strings.CutSuffix(dem[arrow+4:], "?")
+	if !ok {
+		return false
+	}
+	r = strings.TrimSuffix(strings.TrimPrefix(r, "("), ")")
+	if rest, ok := strings.CutPrefix(r, "any "); ok {
+		return rest != ""
+	}
+	return e.m.mappedKind(r) == types.KindProtocol
+}
 
 var (
 	genericParamRef = regexp.MustCompile(`(^|[^\w.])[A-Z]\d*($|[^\w.])`)
