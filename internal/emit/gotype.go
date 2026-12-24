@@ -131,6 +131,15 @@ func (m *Module) namedGo(name string, args []*types.Type, generics map[string]st
 		} else if base == "string" || base == "swiftrt.Substring" {
 			return "[]swiftrt.Character"
 		}
+	case "Swift.LazySequence", "Swift.LazyFilterSequence", "Swift.LazyPrefixWhileSequence", "Swift.LazyDropWhileSequence":
+		// The runtime models a lazy sequence as a slice of the base's elements.
+		if base := arg(0); strings.HasPrefix(base, "[]") {
+			return base
+		}
+	case "Swift.LazyMapSequence":
+		if len(args) == 2 {
+			return "[]" + arg(1)
+		}
 	case "Swift.Optional":
 		return m.GoType(&types.Type{Kind: types.Optional, Args: args}, generics)
 	case "Swift.KeyValuePairs":
