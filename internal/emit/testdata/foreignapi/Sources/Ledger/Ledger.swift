@@ -93,6 +93,9 @@ extension Persistable {
     }
 }
 
+public protocol Cell {}
+extension Int64: Cell {}
+
 public struct Row {
     var values: [String: Any]
 
@@ -100,7 +103,7 @@ public struct Row {
 
     public subscript<V>(_ name: String) -> V { values[name] as! V }
 
-    public subscript(_ name: String) -> (any Sendable)? { values[name] as? any Sendable }
+    public subscript(_ name: String) -> Cell? { values[name] as? Cell }
 }
 
 public struct Arguments: ExpressibleByArrayLiteral, ExpressibleByDictionaryLiteral {
