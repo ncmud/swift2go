@@ -203,6 +203,11 @@ func (e *fileEmitter) mappedTypeArgs(d ast.Node, dem string, static bool) string
 			}
 		}
 	}
+	if len(params) == 0 && !static && strings.Contains(dem, "subscript") && existentialResult.MatchString(dem) {
+		// The non-generic `subscript(_:) -> (any P)?` shares its Go name with the generic overload, so the
+		// package's function takes the existential as its type argument.
+		return "[any]"
+	}
 	var args []string
 	for _, p := range params {
 		r, ok := subs[p]
@@ -279,6 +284,8 @@ func (e *fileEmitter) closureType(n ast.Node) *types.Type {
 	}
 	return nil
 }
+
+var existentialResult = regexp.MustCompile(` -> (\(any [^)]+\)\?|Swift\.Optional<any [^>]+>)$`)
 
 var (
 	genericParamRef = regexp.MustCompile(`(^|[^\w.])[A-Z]\d*($|[^\w.])`)

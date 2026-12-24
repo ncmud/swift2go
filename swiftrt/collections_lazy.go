@@ -642,3 +642,11 @@ func SliceEnumeratedAllSatisfy[T any](xs []T, f func(struct {
 	}
 	return true
 }
+
+// MapLazy is Swift `Dictionary.lazy`; Go evaluates eagerly, in key order.
+func MapLazy[K comparable, V any](m map[K]V) []struct {
+	F0 K
+	F1 V
+} {
+	return MapOrdered(m)
+}

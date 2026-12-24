@@ -23,6 +23,7 @@ func TestMappedForeignModule(t *testing.T) {
 		"ledger.PersistableInsert(&mail, b)",
 		"ledger.BookWrite[int](",
 		"ledger.RowSubscriptString[int64](row, \"id\")",
+		"ledger.RowSubscriptString[any](row, \"id\") != nil",
 		"ledger.ArgumentsInitArrayLiteral(1, 2, 3)",
 		"ledger.ArgumentsInitDictionaryLiteral(swiftrt.KV[string, int]{Key: \"min\", Value: 3})",
 		"ledger.OptionsInitArrayLiteral(ledger.OptionsStrict, ledger.OptionsTemporary)",
