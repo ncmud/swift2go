@@ -100,7 +100,7 @@ public struct Row {
 
     public subscript<V>(_ name: String) -> V { values[name] as! V }
 
-    public subscript(_ name: String) -> (any Sendable)? { values[name] as? any Sendable }
+    public subscript(_ name: String) -> (any CustomStringConvertible)? { values[name] as? any CustomStringConvertible }
 }
 
 public struct Arguments: ExpressibleByArrayLiteral, ExpressibleByDictionaryLiteral {
