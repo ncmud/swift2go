@@ -55,6 +55,9 @@ type Date float64
 // DateInit is Foundation `Date()`.
 func DateInit() Date { return Date(float64(time.Now().UnixNano()) / 1e9) }
 
+// DateNow is Foundation `Date.now`.
+func DateNow() Date { return DateInit() }
+
 // DateInitTimeIntervalSince1970 is Foundation `Date(timeIntervalSince1970:)`.
 func DateInitTimeIntervalSince1970(s float64) Date { return Date(s) }
 

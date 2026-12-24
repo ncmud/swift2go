@@ -128,3 +128,8 @@ public func messageBodyText() -> String {
     message.fields[.kind] = "note"
     return message.body.text
 }
+
+public func hasColumn() -> Bool {
+    let row = Row(["id": Int64(7)])
+    return row["id"] != nil
+}

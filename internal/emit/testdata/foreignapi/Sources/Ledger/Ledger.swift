@@ -99,6 +99,8 @@ public struct Row {
     public init(_ values: [String: Any]) { self.values = values }
 
     public subscript<V>(_ name: String) -> V { values[name] as! V }
+
+    public subscript(_ name: String) -> (any Sendable)? { values[name] as? any Sendable }
 }
 
 public struct Arguments: ExpressibleByArrayLiteral, ExpressibleByDictionaryLiteral {
