@@ -981,3 +981,17 @@ func utf8View(v any) []byte {
 	}
 	return b
 }
+
+// Zip2SequenceEnumerated is `zip(a, b).enumerated()`.
+func Zip2SequenceEnumerated[A, B any](xs []struct {
+	F0 A
+	F1 B
+}) []struct {
+	F0 int
+	F1 struct {
+		F0 A
+		F1 B
+	}
+} {
+	return SliceEnumerated(xs)
+}
