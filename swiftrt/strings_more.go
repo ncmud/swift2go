@@ -403,8 +403,8 @@ func SubstringReplacingOccurrencesOfWith(s Substring, old, new string) string {
 }
 
 // StringCaseInsensitiveCompare is Foundation `caseInsensitiveCompare`, returning -1, 0 or 1.
-func StringCaseInsensitiveCompare(a, b string) int {
-	return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+func StringCaseInsensitiveCompare[A, B interface{ ~string | Substring }](a A, b B) int {
+	return strings.Compare(strings.ToLower(stringOfStringLike(a)), strings.ToLower(stringOfStringLike(b)))
 }
 
 // StringRangeOf is Foundation `range(of:)`.
@@ -1028,4 +1028,15 @@ func SubstringsAsCharacters(subs []Substring) [][]Character {
 		out[i] = StringChars(s.String())
 	}
 	return out
+}
+
+// stringOfStringLike returns the text of a String or Substring.
+func stringOfStringLike[T interface{ ~string | Substring }](v T) string {
+	switch x := any(v).(type) {
+	case Substring:
+		return x.String()
+	case string:
+		return x
+	}
+	return reflect.ValueOf(v).String()
 }
