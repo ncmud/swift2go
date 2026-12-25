@@ -995,3 +995,22 @@ func Zip2SequenceEnumerated[A, B any](xs []struct {
 } {
 	return SliceEnumerated(xs)
 }
+
+// ClosedRangeReduceInto is `(lo...hi).reduce(into:_:)`; f receives the inout accumulator as a pointer.
+func ClosedRangeReduceInto[A any, T Integer](r ClosedRange[T], init A, f func(*A, T)) A {
+	eachClosed(r, func(i T) bool { f(&init, i); return true })
+	return init
+}
+
+// RangeReduceInto is `(lo..<hi).reduce(into:_:)`; f receives the inout accumulator as a pointer.
+func RangeReduceInto[A any, T Integer](r Range[T], init A, f func(*A, T)) A {
+	for i := r.Lo; i < r.Hi; i++ {
+		f(&init, i)
+	}
+	return init
+}
+
+// ClosedRangeForEach is `forEach` on a ClosedRange of integers.
+func ClosedRangeForEach[T Integer](r ClosedRange[T], f func(T)) {
+	eachClosed(r, func(i T) bool { f(i); return true })
+}
