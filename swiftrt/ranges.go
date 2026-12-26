@@ -166,3 +166,14 @@ func (r ClosedRange[T]) Description() string { return Str(r.Lo) + "..." + Str(r.
 func (r ClosedRange[T]) DebugDescription() string {
 	return "ClosedRange(" + debugStr(r.Lo) + "..." + debugStr(r.Hi) + ")"
 }
+
+// ClosedRangeClampedTo is Swift `ClosedRange.clamped(to:)`.
+func ClosedRangeClampedTo[T Ordered](r, limits ClosedRange[T]) ClosedRange[T] {
+	if r.Lo > limits.Hi {
+		return ClosedRange[T]{Lo: limits.Hi, Hi: limits.Hi}
+	}
+	if limits.Lo > r.Hi {
+		return ClosedRange[T]{Lo: limits.Lo, Hi: limits.Lo}
+	}
+	return ClosedRange[T]{Lo: max(r.Lo, limits.Lo), Hi: min(r.Hi, limits.Hi)}
+}

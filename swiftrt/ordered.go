@@ -3,6 +3,7 @@ package swiftrt
 import (
 	"cmp"
 	"maps"
+	"reflect"
 	"slices"
 	"sort"
 )
@@ -260,3 +261,33 @@ func HeapCount[T any](h Heap[T]) int { return len(h.Items) }
 
 // HeapIsEmpty is `isEmpty`.
 func HeapIsEmpty[T any](h Heap[T]) bool { return len(h.Items) == 0 }
+
+// NSOrderedSet is Foundation's `NSOrderedSet`: an insertion-ordered set of objects.
+type NSOrderedSet struct{ Items []any }
+
+// NSOrderedSetInitArray is `NSOrderedSet(array:)`; later duplicates are dropped.
+func NSOrderedSetInitArray(xs []any) NSOrderedSet {
+	out := make([]any, 0, len(xs))
+	for _, x := range xs {
+		dup := false
+		for _, y := range out {
+			if reflect.TypeOf(x) == reflect.TypeOf(y) && reflect.TypeOf(x).Comparable() && x == y {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			out = append(out, x)
+		}
+	}
+	return NSOrderedSet{Items: out}
+}
+
+// SliceInitNSOrderedSet is `Array(nsOrderedSet)`.
+func SliceInitNSOrderedSet[S ~[]T, T any](s NSOrderedSet) S {
+	out := make(S, 0, len(s.Items))
+	for _, x := range s.Items {
+		out = append(out, x.(T))
+	}
+	return out
+}
