@@ -420,3 +420,40 @@ func TestNSRegularExpressionRangeDefaults(t *testing.T) {
 		t.Errorf("CharacterUtf8 = %v", got)
 	}
 }
+
+func TestStringRemoveAt(t *testing.T) {
+	s := "a🇫🇷z"
+	if c := StringRemoveAt(&s, 1); c != "🇫🇷" || s != "az" {
+		t.Fatalf("got %q %q", c, s)
+	}
+	if c := StringRemoveAt(&s, 1); c != "z" || s != "a" {
+		t.Fatalf("got %q %q", c, s)
+	}
+}
+
+func TestSetPopFirstAndClamped(t *testing.T) {
+	s := map[int]struct{}{3: {}, 1: {}}
+	if p := SetPopFirst(&s); p == nil || *p != 1 || len(s) != 1 {
+		t.Fatal("popFirst")
+	}
+	SetPopFirst(&s)
+	if SetPopFirst(&s) != nil {
+		t.Fatal("empty")
+	}
+	l := ClosedRange[int]{Lo: -5, Hi: 5}
+	for _, c := range [][2]ClosedRange[int]{
+		{{Lo: -9, Hi: 9}, {Lo: -5, Hi: 5}}, {{Lo: 1, Hi: 2}, {Lo: 1, Hi: 2}},
+		{{Lo: 7, Hi: 9}, {Lo: 5, Hi: 5}}, {{Lo: -9, Hi: -7}, {Lo: -5, Hi: -5}},
+	} {
+		if g := ClosedRangeClampedTo(c[0], l); g != c[1] {
+			t.Fatalf("%v: %v", c[0], g)
+		}
+	}
+}
+
+func TestNSOrderedSet(t *testing.T) {
+	got := SliceInitNSOrderedSet[[]any](NSOrderedSetInitArray([]any{"b", "a", "b"}))
+	if len(got) != 2 || got[0] != "b" || got[1] != "a" {
+		t.Fatal(got)
+	}
+}

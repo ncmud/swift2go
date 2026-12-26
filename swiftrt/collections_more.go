@@ -649,3 +649,14 @@ func ArraySliceSubscriptPartialRangeUpTo[T any](xs []T, lo int, r PartialRangeUp
 func ArraySliceSubscriptPartialRangeThrough[T any](xs []T, lo int, r PartialRangeThrough[int]) []T {
 	return SliceSubscriptRange(xs, Range[int]{0, r.Hi + 1 - lo})
 }
+
+// SetPopFirst is Swift `Set.popFirst()`: it removes and returns an element, or nil when empty.
+// Swift's choice is arbitrary; this takes the first in SetElements' stable order.
+func SetPopFirst[T comparable](s *map[T]struct{}) *T {
+	first := SliceFirst(SetElements(*s))
+	if first == nil {
+		return nil
+	}
+	delete(*s, *first)
+	return first
+}

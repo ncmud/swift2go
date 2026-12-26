@@ -1040,3 +1040,15 @@ func stringOfStringLike[T interface{ ~string | Substring }](v T) string {
 	}
 	return reflect.ValueOf(v).String()
 }
+
+// StringRemoveAt is Swift `String.remove(at:)`: it removes and returns the Character at byte
+// index i, trapping when i is not a valid position.
+func StringRemoveAt(s *string, i int) Character {
+	if i < 0 || i >= len(*s) {
+		Trap("String index is out of bounds")
+	}
+	n := graphemeLen((*s)[i:])
+	c := (*s)[i : i+n]
+	*s = (*s)[:i] + (*s)[i+n:]
+	return c
+}
