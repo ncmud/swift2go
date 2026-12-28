@@ -1801,6 +1801,8 @@ func (e *fileEmitter) optionalChain(n ast.Node) string {
 			mutates = true
 		}
 	})
+	// The setters of the get/set places the chain has written through so far, in the order Swift ends their accesses.
+	var setters []string
 	for _, b := range binds {
 		v := e.newTmp("bound")
 		sub := b.Child("sub_expr")
@@ -1816,9 +1818,9 @@ func (e *fileEmitter) optionalChain(n ast.Node) string {
 					pre.WriteString(rootPre.String())
 					k := e.newTmp("key")
 					// A setter runs even when the chain stops at a missing key.
-					stop := chainReturn
+					stop := strings.Join(append(slices.Clone(setters), chainReturn), "\n")
 					if len(tail) > 0 {
-						stop = strings.Join(tail, "\n") + "\n" + chainReturn
+						stop = strings.Join(tail, "\n") + "\n" + stop
 					}
 					fmt.Fprintf(&pre, "%s := %s\n%s%s := swiftrt.%sGet(%s, %s)\nif %s == nil { %s }\n", k, e.expr(ds.Child("args").List("args")[0].Child("expr")), late, v, recv, m, k, v, stop)
 					if recv == "Map" {
@@ -1835,6 +1837,7 @@ func (e *fileEmitter) optionalChain(n ast.Node) string {
 			}
 		}
 		src := ""
+		stop := strings.Join(append(slices.Clone(setters), chainReturn), "\n")
 		if mutates && e.isValueOptional(sub) && e.goMapElementRoot(sub) == nil {
 			// The chain writes through the Optional: give it a value of its own first.
 			saved, savedPost := e.b, e.post
@@ -1844,11 +1847,19 @@ func (e *fileEmitter) optionalChain(n ast.Node) string {
 			for _, p := range e.post {
 				post.WriteString(p + "\n")
 			}
+			// A subscript or property with a setter takes the Optional back when the chain ends,
+			// whether or not the chain reached its end, innermost access first.
+			if !e.isOptionalPlace(sub) {
+				if set, ok := e.setterCall(stripLoads(sub), v); ok {
+					setters = append([]string{set}, setters...)
+					stop = strings.Join(append(slices.Clone(setters), chainReturn), "\n")
+				}
+			}
 			e.b, e.post = saved, savedPost
 		} else {
 			src = e.expr(sub)
 		}
-		fmt.Fprintf(&pre, "%s := %s\nif %s == nil { %s }\n", v, src, v, chainReturn)
+		fmt.Fprintf(&pre, "%s := %s\nif %s == nil { %s }\n", v, src, v, stop)
 		u := e.unwrap(v, sub)
 		if strings.HasPrefix(u, "*") {
 			u = "(" + u + ")"
@@ -1863,6 +1874,9 @@ func (e *fileEmitter) optionalChain(n ast.Node) string {
 	pre.WriteString(e.b.String())
 	for _, p := range e.post {
 		post.WriteString(p + "\n")
+	}
+	for _, set := range setters {
+		post.WriteString(set + "\n")
 	}
 	e.b, e.post = savedB, savedPost
 	if rt == "" || rt == "*" || rt == "*struct{}" && stmt {
@@ -1905,6 +1919,10 @@ func (e *fileEmitter) plainBase(n ast.Node) bool {
 func (e *fileEmitter) dictRoot(n ast.Node, pre *strings.Builder, tail *[]string, late *string) (string, bool) {
 	if e.assignable(n) {
 		return e.lvalue(n), true
+	}
+	if v, ok := e.opaque[nodeID(n)]; ok && n.Kind() == "bind_optional_expr" {
+		// The dictionary an earlier bind of this chain owns: its own copy, which the chain's setter stores back.
+		return v, true
 	}
 	if n.Kind() != "member_ref_expr" {
 		return "", false
