@@ -1142,6 +1142,25 @@ func labelSuffix(labels []string) string {
 	return b.String()
 }
 
+// onlyVisibleOverload reports whether info is the one overload in grp that another file can see: the
+// rest are private or fileprivate. Other modules read the declarations from the module's interface,
+// which leaves the private ones out, so they call the visible one by its plain name.
+func onlyVisibleOverload(grp []*DeclInfo, info *DeclInfo) bool {
+	hidden := func(d *DeclInfo) bool {
+		a := d.Node.Str("access")
+		return a == "private" || a == "fileprivate"
+	}
+	if hidden(info) {
+		return false
+	}
+	for _, d := range grp {
+		if d != info && !hidden(d) {
+			return false
+		}
+	}
+	return true
+}
+
 func (m *Module) assignNames() {
 	type key struct {
 		owner, base string
@@ -1188,7 +1207,7 @@ func (m *Module) assignNames() {
 			if strings.HasPrefix(name, "__derived") || isOperatorName(name) {
 				base = "Op" + operatorWord(name)
 			}
-			if len(groups[key{info.Owner, name, info.Static}]) > 1 {
+			if grp := groups[key{info.Owner, name, info.Static}]; len(grp) > 1 && !onlyVisibleOverload(grp, info) {
 				base += labelSuffix(paramLabels(info.Node))
 			}
 			info.GoName = m.memberName(info, owner, base)

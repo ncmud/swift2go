@@ -559,6 +559,11 @@ func StringFirstWhere(s string, f func(Character) bool) *Character {
 	return SliceFirstWhere(StringChars(s), f)
 }
 
+// StringLastWhere is `String.last(where:)`.
+func StringLastWhere(s string, f func(Character) bool) *Character {
+	return SliceLastWhere(StringChars(s), f)
+}
+
 // UTF8ViewFirst is `utf8.first`.
 func UTF8ViewFirst(b []byte) *byte { return SliceFirst(b) }
 

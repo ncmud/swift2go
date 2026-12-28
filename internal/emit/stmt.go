@@ -1264,7 +1264,17 @@ func (e *fileEmitter) forEach(n ast.Node) {
 			ownElement(p, name(p))
 		}
 	default:
-		if src := e.expr(seq); e.m.mappedCall(src) {
+		if src := e.expr(seq); e.m.mappedCall(src) && st != nil && strings.HasPrefix(e.m.GoType(st, e.generics), "[]") {
+			// A mapped call that returns a slice: ranging over one binds the index.
+			if inner := unwrapPattern(p); inner != nil && inner.Kind() == "pattern_tuple" {
+				tmp := e.newTmp("el")
+				e.w("for _, %s := range %s {\n", tmp, src)
+				e.bindFromExpr(inner, tmp)
+			} else {
+				e.w("for _, %s := range %s {\n", name(p), src)
+			}
+			break
+		} else if e.m.mappedCall(src) {
 			// A mapped package's sequence is ranged over directly, so it can be a lazy iter.Seq.
 			if inner := unwrapPattern(p); inner != nil && inner.Kind() == "pattern_tuple" {
 				tmp := e.newTmp("el")
@@ -2534,6 +2544,9 @@ func balancedParens(s string) bool {
 type localGeneric struct {
 	goName   string
 	captures []string
+	// resultOnly is set when the function's only type parameter is its result type, which Go cannot
+	// infer from the arguments, so each call names it.
+	resultOnly bool
 }
 
 func (e *fileEmitter) hoistGenericLocal(n ast.Node, name, params, res string) {
@@ -2568,7 +2581,7 @@ func (e *fileEmitter) hoistGenericLocal(n ast.Node, name, params, res string) {
 	if e.localGenerics == nil {
 		e.localGenerics = map[string]localGeneric{}
 	}
-	e.localGenerics[n.Name()] = localGeneric{goName: goName, captures: caps}
+	e.localGenerics[n.Name()] = localGeneric{goName: goName, captures: caps, resultOnly: len(e.typeParams) == 1 && res == e.typeParams[0]}
 }
 
 // whereExpr is a case item's `where` clause. Swift 6.4 dumps it as where_expr.

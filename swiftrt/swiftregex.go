@@ -308,7 +308,35 @@ func StringContainsRegex[O any](s string, r SwiftRegex[O]) bool {
 
 // StringReplacingWith is `String.replacing(_:with:)`, where with is the replacement String or a
 // closure from each match to its replacement. Every non-overlapping match is replaced, left to right.
-func StringReplacingWith[O any](s string, r SwiftRegex[O], with any) string {
+//
+// r is also a String or Substring, for `Collection.replacing(_:with:)`: every occurrence is replaced.
+func StringReplacingWith[R any](s string, r R, with any) string {
+	switch p := any(r).(type) {
+	case string:
+		return replacingElements(s, p, with)
+	case Substring:
+		return replacingElements(s, p.String(), with)
+	case regexReplacer:
+		return p.replaceIn(s, with)
+	}
+	panic("swiftrt: StringReplacingWith: unsupported pattern type")
+}
+
+func replacingElements(s, old string, with any) string {
+	switch w := with.(type) {
+	case Substring:
+		return StringReplacingOccurrencesOfWith(s, old, w.String())
+	case string:
+		return StringReplacingOccurrencesOfWith(s, old, w)
+	}
+	return StringReplacingOccurrencesOfWith(s, old, Str(with))
+}
+
+type regexReplacer interface {
+	replaceIn(s string, with any) string
+}
+
+func (r SwiftRegex[O]) replaceIn(s string, with any) string {
 	var b []byte
 	last := 0
 	for _, loc := range r.findAll(s) {

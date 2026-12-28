@@ -70,3 +70,12 @@ func TestPrefixMatchAndSubstringMatches(t *testing.T) {
 		t.Fatalf("matches = %v", ms)
 	}
 }
+
+func TestStringReplacingWithString(t *testing.T) {
+	if got := StringReplacingWith("a.b.c", ".", "-"); got != "a-b-c" {
+		t.Errorf("got %q", got)
+	}
+	if got := StringReplacingWith("xaay", Substring{Base: "aa", Lo: 0, Hi: 2}, ""); got != "xy" {
+		t.Errorf("got %q", got)
+	}
+}
