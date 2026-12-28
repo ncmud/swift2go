@@ -665,6 +665,8 @@ func (e *fileEmitter) protocolForwardersFor(n ast.Node, q string) {
 			pfx := ""
 			if pm.Pkg != e.m.Pkg {
 				pfx = pm.Pkg + "."
+				// The forwarders below call the protocol extension's defaults in its package.
+				e.m.importPkg(pm)
 			}
 			e.propertyGetters(n, nil, q, proto, conformed, pm, pfx)
 			e.staticForwarders(q, proto, conformed, pm, pfx)

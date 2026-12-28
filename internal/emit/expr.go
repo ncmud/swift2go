@@ -2587,7 +2587,7 @@ func (e *fileEmitter) argStrings(as []arg, foreign bool) ([]string, []arg) {
 		if ft := e.m.typeOf(a.node.Type()); foreign && ft != nil && ft.Kind == types.Func && len(ft.Args) == 1 && ft.Args[0].Kind == types.Tuple && len(ft.Args[0].Args) > 1 {
 			// A closure, or an operator or function reference (`contains(where: ==)`), taking the tuple's
 			// elements as separate parameters.
-			if cl := stripConv(a.node); cl != nil && !strings.HasPrefix(s, "func(f func(") && (cl.Kind() == "closure_expr" && len(cl.Child("params").List("params")) == len(ft.Args[0].Args) || isOperatorRef(cl) && strings.HasPrefix(s, "func(")) {
+			if cl := stripConv(a.node); cl != nil && !strings.HasPrefix(s, "func(f func(") && (cl.Kind() == "closure_expr" && len(cl.Child("params").List("params")) == len(ft.Args[0].Args) || isOperatorRef(cl) && !(cl.Kind() == "autoclosure_expr" && len(cl.Child("params").List("params")) == 1) && strings.HasPrefix(s, "func(")) {
 				suffix := ""
 				if ft.Result == nil || e.m.GoType(ft.Result, e.generics) == "" {
 					suffix = "V"
@@ -2648,7 +2648,13 @@ func (e *fileEmitter) call(n ast.Node) string {
 					caps = append(caps, "&"+c)
 				}
 			}
-			return lg.goName + "(" + strings.Join(append(caps, ss...), ", ") + ")"
+			targs := ""
+			if lg.resultOnly {
+				if t := e.m.typeOf(n.Type()); t != nil {
+					targs = "[" + e.m.GoType(t, e.generics) + "]"
+				}
+			}
+			return lg.goName + targs + "(" + strings.Join(append(caps, ss...), ", ") + ")"
 		}
 	}
 	switch fn.Kind() {

@@ -53,3 +53,23 @@ func TestApp(t *testing.T) {
 	}
 	goTest(t, filepath.Join(out, "app"))
 }
+
+// TestCrossModuleDefaultImport checks that a conformer's forwarder to another module's protocol-extension
+// default imports that module's package.
+func TestCrossModuleDefaultImport(t *testing.T) {
+	out := transpileFixture(t, "crossdefault", "Lib", "App")
+	test := `package app
+
+import "testing"
+
+func TestApp(t *testing.T) {
+	if got := App(); got != "-" {
+		t.Fatalf("App() = %q", got)
+	}
+}
+`
+	if err := os.WriteFile(filepath.Join(out, "app", "app_test.go"), []byte(test), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	goTest(t, filepath.Join(out, "app"))
+}
