@@ -2104,14 +2104,22 @@ func (e *fileEmitter) setterCall(dest ast.Node, value string) (string, bool) {
 	var d, base ast.Node
 	switch dest.Kind() {
 	case "subscript_expr":
-		info, _ := e.lookup(dest.Child("decl").Str("decl_usr"))
-		if info == nil || info.Kind != "subscript_decl" || info.FreeSelf() {
+		info, pfx := e.lookup(dest.Child("decl").Str("decl_usr"))
+		if info == nil || info.Kind != "subscript_decl" || info.FreeSelf() && info.Static || info.Node.Str("writeImpl") == "" && !hasModifyBody(info.Node) {
 			return "", false
 		}
 		ss, _ := e.argStrings(e.args(dest.Child("args")), false)
 		b := dest.Child("base")
 		for b.Kind() == "inout_expr" {
 			b = b.Child("sub_expr")
+		}
+		if info.FreeSelf() {
+			// A subscript emitted as free functions, as a generic one is: its setter takes self by pointer.
+			recv := "&" + e.lvalue(b)
+			if t := e.m.typeOf(b.Type()); t != nil && e.m.isReferenceGo(t, e.m.GoType(t, e.generics)) {
+				recv = e.expr(b)
+			}
+			return pfx + subscriptSetterName(info) + "(" + prefixCommaTail(strings.Join(append([]string{recv}, ss...), ", "), value) + ")", true
 		}
 		return e.lvalue(b) + ".Set" + info.GoName + "(" + prefixCommaTail(strings.Join(ss, ", "), value) + ")", true
 	case "member_ref_expr":
