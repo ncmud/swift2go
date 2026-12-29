@@ -4561,6 +4561,8 @@ func (e *fileEmitter) coalesce(n ast.Node, lt *types.Type, l, r ast.Node) string
 		fn = "swiftrt.CoalesceOpt"
 	case lt.Kind == types.Optional && len(lt.Args) == 1 && e.m.isReferenceGo(lt.Args[0], e.m.GoType(lt.Args[0], e.generics)):
 		fn = "swiftrt.CoalesceRef"
+		// Either side may be a more specific type than the result (a class assigned to a protocol), so name T.
+		fn += "[" + e.exprGoType(n) + "]"
 	}
 	if e.isEagerSafe(r) {
 		return fn + "(" + ls + ", " + e.expr(r) + ")"
@@ -4573,9 +4575,17 @@ func (e *fileEmitter) coalesce(n ast.Node, lt *types.Type, l, r ast.Node) string
 	e.b, e.post = saved, savedPost
 	gt := e.exprGoType(n)
 	if pre == "" && len(post) == 0 {
-		return fn + "Func(" + ls + ", func() " + gt + " { return " + rs + " })"
+		return coalesceFunc(fn) + "(" + ls + ", func() " + gt + " { return " + rs + " })"
 	}
-	return fn + "Func(" + ls + ", func() " + gt + " {\n" + pre + "res := " + rs + "\n" + strings.Join(post, "\n") + "\nreturn res\n})"
+	return coalesceFunc(fn) + "(" + ls + ", func() " + gt + " {\n" + pre + "res := " + rs + "\n" + strings.Join(post, "\n") + "\nreturn res\n})"
+}
+
+// coalesceFunc names the lazy variant of a Coalesce function, keeping any type argument.
+func coalesceFunc(fn string) string {
+	if i := strings.Index(fn, "["); i >= 0 {
+		return fn[:i] + "Func" + fn[i:]
+	}
+	return fn + "Func"
 }
 
 // isEagerSafe reports whether evaluating n early is unobservable: it cannot call code, trap or
