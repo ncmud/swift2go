@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 )
 
 // SliceRemoveLastInt is Swift `Array.removeLast(n)`.
@@ -659,4 +660,35 @@ func SetPopFirst[T comparable](s *map[T]struct{}) *T {
 	}
 	delete(*s, *first)
 	return first
+}
+
+// SliceSplitWhereSeparator is Swift `split(whereSeparator:)` on an array: the non-empty runs between elements the predicate accepts.
+func SliceSplitWhereSeparator[T any](xs []T, isSep func(T) bool) [][]T {
+	out := [][]T{}
+	start := 0
+	for i, x := range xs {
+		if isSep(x) {
+			if start != i {
+				out = append(out, part(xs, start, i))
+			}
+			start = i + 1
+		}
+	}
+	if start != len(xs) {
+		out = append(out, xs[start:])
+	}
+	return out
+}
+
+// SliceFormatted is Foundation's `[String].formatted()`, the en_US list style: "a", "a and b", "a, b, and c".
+func SliceFormatted(xs []string) string {
+	switch len(xs) {
+	case 0:
+		return ""
+	case 1:
+		return xs[0]
+	case 2:
+		return xs[0] + " and " + xs[1]
+	}
+	return strings.Join(xs[:len(xs)-1], ", ") + ", and " + xs[len(xs)-1]
 }
