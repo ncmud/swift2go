@@ -1493,8 +1493,8 @@ func (e *fileEmitter) lvalue(n ast.Node) string {
 			m := e.lvalue(n.Child("base"))
 			k := e.newTmp("key")
 			e.w("%s := %s\nif _, ok := %s[%s]; !ok {\n%s[%s] = %s\n}\n", k, e.expr(args[0].Child("expr")), m, k, m, k, e.defaultValue(args[1].Child("expr")))
-			if isFuncDict(e.m.Recv(e.m.typeOf(n.Type()))) {
-				// A runtime dictionary is a struct, and a Go map's element cannot be addressed: change a copy,
+			if r := e.m.Recv(e.m.typeOf(n.Type())); isFuncDict(r) || r == "Tuple" {
+				// A runtime dictionary or a tuple is a struct, and a Go map's element cannot be addressed: change a copy,
 				// then store it back.
 				tmp := e.newTmp("elem")
 				e.w("%s := %s[%s]\n", tmp, m, k)
@@ -3003,6 +3003,13 @@ func (e *fileEmitter) methodCallForeign(n ast.Node, d ast.Node, base ast.Node, a
 		if ft := e.m.typeOf(as[0].node.Type()); ft != nil && ft.Kind == types.Func && ft.Result != nil && e.m.Recv(ft.Result) == "Set" {
 			ss, _ := e.argStrings(as, false)
 			return "swiftrt.SliceFlatMapSet(" + e.expr(base) + ", " + ss[0] + ")"
+		}
+	}
+	if bt := e.m.typeOf(base.Type()); base != nil && d.Str("base_name") == "flatMap" && len(as) == 1 && bt != nil && e.m.Recv(bt) == "LazyFilterSequence" {
+		// The runtime's LazyFilterSequenceFlatMap takes a closure returning a Set; an array result is the plain flatMap.
+		if ft := e.m.typeOf(as[0].node.Type()); ft != nil && ft.Kind == types.Func && ft.Result != nil && ft.Result.Kind == types.Array {
+			ss, _ := e.argStrings(as, false)
+			return "swiftrt.LazySequenceFlatMap(" + e.expr(base) + ", " + ss[0] + ")"
 		}
 	}
 	if bt := e.m.typeOf(base.Type()); base != nil && d.Str("base_name") == "map" && len(as) == 1 && bt != nil && bt.Kind == types.Optional {

@@ -1052,3 +1052,6 @@ func StringRemoveAt(s *string, i int) Character {
 	*s = (*s)[:i] + (*s)[i+n:]
 	return c
 }
+
+// SubstringInitUTF8View is Swift `Substring(utf8Slice)`: the text of a run of UTF-8 code units.
+func SubstringInitUTF8View(b []byte) Substring { return sub(string(b)) }

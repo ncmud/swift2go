@@ -229,6 +229,8 @@ type DateFormatter struct {
 	TimeStyle  int
 	AmSymbol   *string
 	PmSymbol   *string
+	// IsLenient is `isLenient`. Parsing is always strict, which is what Swift does while it is false.
+	IsLenient bool
 }
 
 // NSDateFormatterInit is Foundation `DateFormatter()`.
