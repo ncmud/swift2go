@@ -133,3 +133,9 @@ public func hasColumn() -> Bool {
     let row = Row(["id": Int64(7)])
     return row["id"] != nil
 }
+
+public func optionalArgument(_ p: UnsafeMutablePointer<Int32>) throws -> (Book, Book?) {
+    let required: Book = try p.checkArgument(1)
+    let optional: Book? = try p.checkArgument(2)
+    return (required, optional)
+}

@@ -241,7 +241,34 @@ func (e *fileEmitter) mappedCallExpr(mp *Mapping, d ast.Node, recv string, as []
 	if recv != "" {
 		ss = append([]string{recv}, ss...)
 	}
-	return e.mappedName(mp, sig, kept, prefixOp) + e.mappedTypeArgs(d, dem, static) + "(" + strings.Join(ss, ", ") + ")"
+	name := e.mappedName(mp, sig, kept, prefixOp)
+	if sig.base == "checkArgument" && strings.HasSuffix(name, "UnsafeMutablePointerCheckArgumentInt") && e.optionalClassResult(d, dem) {
+		// `let c: Class? = try L.checkArgument(3)`: a class reference is its own Optional in Go, so the
+		// package is told that nil and no value are acceptable.
+		name += "Optional"
+	}
+	return name + e.mappedTypeArgs(d, dem, static) + "(" + strings.Join(ss, ", ") + ")"
+}
+
+// optionalClassResult reports whether the generic result a call of a mapped declaration binds is an Optional of
+// a class, which Go lowers to the same reference type as the class itself: `let c: Class? = try L.checkArgument(3)`
+// binds the declaration's `R` to `Class?`.
+func (e *fileEmitter) optionalClassResult(d ast.Node, dem string) bool {
+	own := ownGenericParams(dem)
+	if len(own) != 1 {
+		return false
+	}
+	for _, s := range d.Child("substitutions").List("substitutions") {
+		if e.m.demangle(s.Str("generic_param")) != own[0] {
+			continue
+		}
+		rt := e.m.typeOf(s.Str("replacement_type"))
+		if rt.Kind != types.Optional || len(rt.Args) != 1 || rt.Args[0].Kind == types.Optional {
+			return false
+		}
+		return e.m.isReferenceGo(rt.Args[0], e.m.GoType(rt.Args[0], e.generics))
+	}
+	return false
 }
 
 // annotateGenericClosures wraps each closure passed for a parameter whose function type takes the
