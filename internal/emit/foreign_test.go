@@ -17,6 +17,8 @@ func TestMappedForeignModule(t *testing.T) {
 	src := readGo(t, filepath.Join(out, "app"))
 	for _, want := range []string{
 		"ledger.TableFilter[Mail](",
+		"var required *ledger.Book = ledger.UnsafeMutablePointerCheckArgumentInt[*ledger.Book](p, 1)",
+		"var optional *ledger.Book = ledger.UnsafeMutablePointerCheckArgumentIntOptional[*ledger.Book](p, 2)",
 		"ledger.SpecificOpAnd(ledger.SpecificOpEqual(ledger.ColumnInitString(\"to\"), recipient), ledger.SpecificOpEqualBool(",
 		"ledger.OpOr(ledger.SequenceContains(ids, ",
 		"ledger.OpNot(",

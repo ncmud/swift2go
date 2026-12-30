@@ -192,3 +192,9 @@ public struct MessageBody {
 extension Message {
     public var body: MessageBody { MessageBody(text: fields.rendered) }
 }
+
+extension UnsafeMutablePointer where Pointee == Int32 {
+    public func checkArgument<T>(_ index: Int32) throws -> T {
+        fatalError("Ledger stands in for a library the test maps to Go")
+    }
+}

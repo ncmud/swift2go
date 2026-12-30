@@ -336,3 +336,13 @@ func MessageBodyText(b MessageBody) string { return b.text }
 
 // MessageBodyOf is `Message.body`, named apart from the type MessageBody.
 func MessageBodyOf(m Message) MessageBody { return MessageBody{FieldsRendered(m.fields)} }
+
+func UnsafeMutablePointerCheckArgumentInt[R any](p *int32, index int32) R {
+	var zero R
+	return zero
+}
+
+func UnsafeMutablePointerCheckArgumentIntOptional[R any](p *int32, index int32) R {
+	var zero R
+	return zero
+}
