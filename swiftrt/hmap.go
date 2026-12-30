@@ -170,3 +170,20 @@ func HMapMap[K, V, U any](d HMap[K, V], f func(struct {
 }) U) []U {
 	return SliceMap(HMapElements(d), f)
 }
+
+// HMapInitUniqueKeysWithValues is `Dictionary(uniqueKeysWithValues:)` for a key type that can't be a Go
+// map key. A repeated key traps, as in Swift.
+func HMapInitUniqueKeysWithValues[K, V any](pairs []struct {
+	F0 K
+	F1 V
+}) HMap[K, V] {
+	d := HMap[K, V]{M: map[string]HEntry[K, V]{}}
+	for _, p := range pairs {
+		hk := hkey(p.F0)
+		if _, dup := d.M[hk]; dup {
+			Trap("Dictionary literal contains duplicate keys")
+		}
+		d.M[hk] = HEntry[K, V]{Copy(p.F0), p.F1}
+	}
+	return d
+}
