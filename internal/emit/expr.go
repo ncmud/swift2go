@@ -3632,6 +3632,26 @@ func (e *fileEmitter) optionalEqual(lt, rt *types.Type) (string, bool) {
 	return "", false
 }
 
+// metaOperand is the Go for one side of an optional metatype comparison. An existential metatype
+// (`any P.Type`) is a value of the conforming type in Go, so it is wrapped to give the type itself.
+func (e *fileEmitter) metaOperand(n ast.Node) string {
+	x := n
+	for x != nil && (x.Kind() == "inject_into_optional" || x.Kind() == "paren_expr") {
+		x = x.Child("sub_expr")
+	}
+	if x != nil && x.Kind() == "open_existential_expr" {
+		if v := x.Child("existential_value"); v != nil {
+			if t := e.m.typeOf(v.Type()); t != nil && t.Kind == types.Meta && !strings.HasPrefix(e.exprGoType(v), "swiftrt.") {
+				if g := e.expr(v); !strings.HasPrefix(g, "swiftrt.Type") {
+					// Not already a metatype, such as `type(of:)`.
+					return "swiftrt.Some[swiftrt.Type](swiftrt.TypeOfValue(" + g + "))"
+				}
+			}
+		}
+	}
+	return e.expr(n)
+}
+
 // isOptionalMeta reports whether t is an Optional metatype, such as `Any.Type?`.
 func isOptionalMeta(t *types.Type) bool {
 	return t != nil && t.Kind == types.Optional && len(t.Args) == 1 && t.Args[0] != nil && t.Args[0].Kind == types.Meta
@@ -3726,7 +3746,7 @@ func (e *fileEmitter) binaryWith(n ast.Node, d ast.Node, as []arg) string {
 		}
 		if rt := e.m.typeOf(r.Type()); isOptionalMeta(lt) && isOptionalMeta(rt) {
 			// The standard library's == on metatypes takes two Optionals and compares the types.
-			s := "swiftrt.MetatypeEqual(" + e.expr(l) + ", " + e.expr(r) + ")"
+			s := "swiftrt.MetatypeEqual(" + e.metaOperand(l) + ", " + e.metaOperand(r) + ")"
 			if op == "!=" {
 				return "!" + s
 			}
