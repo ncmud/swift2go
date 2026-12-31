@@ -110,6 +110,10 @@ func (e *fileEmitter) expr(n ast.Node) string {
 	if t := e.m.typeOf(n.Type()); t != nil && t.Kind == types.Optional && len(t.Args) == 1 && t.Args[0].Kind != types.Optional {
 		// C strings come back from the runtime as *any already.
 		if gt := e.m.GoType(t.Args[0], e.generics); gt != "*any" && e.m.isReferenceGo(t.Args[0], gt) {
+			if n.Kind() == "member_ref_expr" && !strings.HasSuffix(out, ")") {
+				// A stored property of a class type read off a runtime call's result is already the emitter's *C.
+				return out
+			}
 			if n.Kind() == "conditional_checked_cast_expr" && strings.HasPrefix(out, "swiftrt.As[") {
 				return "swiftrt.AsRef[" + strings.TrimPrefix(out, "swiftrt.As[")
 			}
