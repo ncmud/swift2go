@@ -538,7 +538,7 @@ func NewDumper(t Target, modulesDir, expandDir string, extra ...string) (*Dumper
 // reuses while the driver arguments, the target's sources and the toolchain stay the same. An
 // empty jobFile caches nothing.
 func NewCachedDumper(jobFile string, t Target, modulesDir, expandDir string, extra ...string) (*Dumper, error) {
-	args := []string{"-dump-ast", "-dump-ast-format", "json", "-module-name", t.Name, "-swift-version", "6", "-package-name", filepath.Base(t.Dir)}
+	args := []string{"-dump-ast", "-dump-ast-format", "json", "-module-name", t.Name, "-swift-version", "6", "-package-name", PackageName(t.Dir)}
 	if modulesDir != "" {
 		args = append(args, "-I", modulesDir)
 	}
@@ -770,7 +770,7 @@ func EmitModule(t Target, dir string, extra ...string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	args := []string{"-emit-module", "-wmo", "-enable-testing", "-module-name", t.Name, "-swift-version", "6", "-package-name", filepath.Base(t.Dir),
+	args := []string{"-emit-module", "-wmo", "-enable-testing", "-module-name", t.Name, "-swift-version", "6", "-package-name", PackageName(t.Dir),
 		"-emit-module-path", filepath.Join(dir, t.Name+".swiftmodule"), "-I", dir}
 	args = append(args, extra...)
 	args = append(args, t.SourcePaths()...)
@@ -899,4 +899,21 @@ func CModuleFlags(targets map[string]Target, buildDir, mapDir string) ([]string,
 func exists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
+}
+
+// PackageName is the name SwiftPM gives swiftc with -package-name for the package in dir: its identity,
+// the directory's name in lower case, with every character that an identifier cannot hold replaced by an
+// underscore. The modules `swift build` emits carry it, and `package` declarations in them are
+// inaccessible to a compile that names the package differently.
+func PackageName(dir string) string {
+	var b strings.Builder
+	for i, r := range strings.ToLower(filepath.Base(dir)) {
+		switch {
+		case r == '_' || r >= 'a' && r <= 'z' || r > 127 || i > 0 && r >= '0' && r <= '9':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	return b.String()
 }
