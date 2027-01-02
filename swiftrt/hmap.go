@@ -187,3 +187,12 @@ func HMapInitUniqueKeysWithValues[K, V any](pairs []struct {
 	}
 	return d
 }
+
+// HMapMapValues is `dict.mapValues(f)`: the same keys with transformed values.
+func HMapMapValues[K, V, U any](d HMap[K, V], f func(V) U) HMap[K, U] {
+	out := HMap[K, U]{M: make(map[string]HEntry[K, U], len(d.M))}
+	for hk, e := range d.M {
+		out.M[hk] = HEntry[K, U]{e.Key, f(e.Value)}
+	}
+	return out
+}
