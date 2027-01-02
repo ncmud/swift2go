@@ -230,6 +230,15 @@ func HeapInit[H ~struct {
 // HeapInitLess is `Heap()` for an element type ordered by its own `<`.
 func HeapInitLess[T any](less func(a, b T) bool) Heap[T] { return Heap[T]{Less: less} }
 
+// HeapOf is a `Heap` array literal: each element inserted in turn. less may be nil.
+func HeapOf[T any](less func(a, b T) bool, vs ...T) Heap[T] {
+	h := Heap[T]{Less: less}
+	for _, v := range vs {
+		HeapInsert(&h, v)
+	}
+	return h
+}
+
 func (h *Heap[T]) less(a, b T) bool {
 	if h.Less != nil {
 		return h.Less(a, b)

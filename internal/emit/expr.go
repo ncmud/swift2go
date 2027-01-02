@@ -446,6 +446,13 @@ func (e *fileEmitter) exprRaw(n ast.Node) string {
 			return lit
 		}
 		gt := e.exprGoType(n)
+		if t := e.m.typeOf(n.Type()); t != nil && e.m.Recv(t) == "Heap" && len(t.Args) == 1 {
+			less := e.lessFunc(t.Args[0])
+			if less == "" {
+				less = "nil"
+			}
+			return "swiftrt.HeapOf[" + e.m.GoType(t.Args[0], e.generics) + "](" + strings.Join(append([]string{less}, parts...), ", ") + ")"
+		}
 		if t := e.m.typeOf(n.Type()); t != nil && t.Kind == types.Named && e.m.IsOptionSet(t.Name) {
 			return "swiftrt.OptionSetOf[" + gt + "](" + strings.Join(parts, ", ") + ")"
 		}
