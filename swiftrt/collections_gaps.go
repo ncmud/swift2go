@@ -1019,3 +1019,18 @@ func RangeReduceInto[A any, T Integer](r Range[T], init A, f func(*A, T)) A {
 func ClosedRangeForEach[T Integer](r ClosedRange[T], f func(T)) {
 	eachClosed(r, func(i T) bool { f(i); return true })
 }
+
+// Zip2SequenceReduce is `zip(a, b).reduce(_:_:)`.
+func Zip2SequenceReduce[A, B, R any](xs []struct {
+	F0 A
+	F1 B
+}, init R, f func(R, struct {
+	F0 A
+	F1 B
+}) R) R {
+	acc := init
+	for _, x := range xs {
+		acc = f(acc, x)
+	}
+	return acc
+}

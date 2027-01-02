@@ -403,3 +403,8 @@ func StringAppending(s, t string) string { return s + t }
 
 // CharacterUtf8 is Character.utf8.
 func CharacterUtf8(c Character) []byte { return []byte(c) }
+
+// SubstringCountWhere is Substring.count(where:) over its Characters.
+func SubstringCountWhere(s Substring, f func(Character) bool) int {
+	return SliceCountWhere(StringChars(s.String()), f)
+}
